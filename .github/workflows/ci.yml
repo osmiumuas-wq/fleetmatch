@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Typecheck (shared, api, web)
+        run: npm run typecheck
+      - name: API integration tests (in-memory PostgreSQL)
+        run: npm test
+      - name: Build web app
+        run: npm run build
+      - name: Dependency licence gate
+        run: npm run licenses
+
+  postgres:
+    # Same migrations and tests against a real PostgreSQL 17 server (row-level security, exclusion constraints, triggers).
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: fleetmatch
+          POSTGRES_PASSWORD: fleetmatch
+          POSTGRES_DB: fleetmatch
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U fleetmatch" --health-interval 5s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Boot against PostgreSQL and seed the demo network
+        env:
+          DATABASE_URL: postgres://fleetmatch:fleetmatch@localhost:5432/fleetmatch
+          SIMULATOR: "false"
+          WORKERS: "false"
+        run: node scripts/smoke-postgres.mjs
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t fleetmatch:ci .

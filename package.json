@@ -1,0 +1,25 @@
+{
+  "name": "fleetmatch",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "FleetMatch Ω — logistics ecosystem platform: freight marketplace, control tower, settlement ledger, driver super-app and service networks.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:api": "npm run dev -w @fleetmatch/api",
+    "dev:web": "npm run dev -w @fleetmatch/web",
+    "build": "npm run build -w @fleetmatch/web",
+    "start": "npm run start -w @fleetmatch/api",
+    "test": "npm test -w @fleetmatch/api",
+    "typecheck": "npm run typecheck -w @fleetmatch/shared && npm run typecheck -w @fleetmatch/api && npm run typecheck -w @fleetmatch/web",
+    "db:reset": "npm run db:reset -w @fleetmatch/api",
+    "licenses": "node scripts/check-licenses.mjs"
+  }
+}

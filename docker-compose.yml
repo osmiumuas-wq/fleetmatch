@@ -1,0 +1,46 @@
+# Local production-like stack: PostgreSQL 17 + the FleetMatch image (API + web on one port).
+#   cp .env.example .env   # then set PII_MASTER_KEY and TOKEN_PEPPER
+#   docker compose up --build
+# Open http://localhost:4000
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: fleetmatch
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-fleetmatch-local}
+      POSTGRES_DB: fleetmatch
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fleetmatch -d fleetmatch"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+
+  app:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://fleetmatch:${POSTGRES_PASSWORD:-fleetmatch-local}@postgres:5432/fleetmatch
+      PII_MASTER_KEY: ${PII_MASTER_KEY:?Set PII_MASTER_KEY in .env (64 hex chars)}
+      TOKEN_PEPPER: ${TOKEN_PEPPER:?Set TOKEN_PEPPER in .env}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:4000}
+      API_BASE_URL: ${API_BASE_URL:-http://localhost:4000}
+      CORS_ORIGINS: ${APP_BASE_URL:-http://localhost:4000}
+      SEED_DEMO: ${SEED_DEMO:-true}
+      SIMULATOR: ${SIMULATOR:-true}
+      EXPOSE_DEV_SECRETS: "false"
+    ports:
+      - "4000:4000"
+    volumes:
+      - files:/data/files
+
+volumes:
+  pgdata:
+  files:

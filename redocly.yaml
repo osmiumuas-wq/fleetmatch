@@ -1,0 +1,7 @@
+extends:
+  - recommended
+rules:
+  operation-4xx-response: warn
+  info-license: error
+  info-license-strict: error
+  no-unresolved-refs: error

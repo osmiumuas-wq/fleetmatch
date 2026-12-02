@@ -1,0 +1,1874 @@
+openapi: 3.1.0
+info:
+  title: FleetMatch Canonical API
+  version: 1.2.0
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+  description: >
+    OTM5-aligned REST API for FleetMatch Phase 1 Foundation. Enforces UUIDv7 Idempotency-Key
+    checks, W3C traceparent continuity, P7 quote/offer/envelope separation, E1 tombstone chaining,
+    6-digit HMAC Dock PIN / Offline QR ePOD, and Tri-Track ledger settlement.
+servers:
+  - url: https://api.fleetmatch.local/api/v1
+    description: Local Phase 1 Modular Monolith
+security:
+  - BearerAuth: []
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, format: uuid }
+    TraceparentReq:
+      name: traceparent
+      in: header
+      required: true
+      schema: { type: string }
+    TraceparentOpt:
+      name: traceparent
+      in: header
+      required: false
+      schema: { type: string }
+  responses:
+    UnauthorizedError:
+      description: Missing or invalid auth token / HMAC signature
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    ForbiddenError:
+      description: Role or PIN access denied
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    NotFoundError:
+      description: Resource missing or filtered by RLS
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    ConflictError:
+      description: CAS version mismatch, duplicate capacity overlap, idempotency conflict, or cool-down lock active
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    ValidationError:
+      description: Domain constraint violation
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [code, message, trace_id]
+      properties:
+        code:
+          type: string
+          enum:
+            - MARGIN_FLOOR_VIOLATION
+            - QUOTE_LOCK_EXPIRED
+            - CAPACITY_CONFLICT
+            - IDEMPOTENCY_HASH_MISMATCH
+            - CREDENTIAL_EXPIRED
+            - EWB_5002_SHIPTO_GSTIN_INVALID
+            - DOCK_PIN_LOCKED
+            - TRACK_COMMINGLING_VIOLATION
+            - PAYEE_BANK_COOLDOWN_LOCK
+            - ERASURE_DEFERRED_ACTIVE_HOLD
+            - VALIDATION_ERROR
+            - UNAUTHORIZED
+            - FORBIDDEN
+            - NOT_FOUND
+            - UPSTREAM_GSP_UNAVAILABLE
+            - EVIDENCE_OUTBOX_LOCKED
+            - POD_ALREADY_CONSUMED
+            - DOCK_PIN_INVALID
+            - QUOTE_LOCK_HELD
+            - INVALID_FSM_TRANSITION
+        message: { type: string }
+        policy_domain: { type: string }
+        trace_id: { type: string }
+    GeoPoint:
+      type: object
+      required: [lat, lon]
+      properties:
+        lat: { type: number }
+        lon: { type: number }
+    TransportOrderCreate:
+      type: object
+      required: [origin, destination, vehicle_profile, cargo_weight_kg, settlement_track_preference, pickup_window_start, pickup_window_end]
+      properties:
+        origin: { $ref: '#/components/schemas/GeoPoint' }
+        destination: { $ref: '#/components/schemas/GeoPoint' }
+        vehicle_profile: { type: string }
+        cargo_weight_kg: { type: integer, format: int64, minimum: 1 }
+        settlement_track_preference: { type: string, enum: [PA_ESCROW, OFF_ESCROW_UTR] }
+        handoff_ref: { type: string, format: uuid }
+        parent_order_id: { type: string, format: uuid }
+        cargo_flags:
+          type: object
+          additionalProperties: true
+        pickup_window_start: { type: string, format: date-time }
+        pickup_window_end: { type: string, format: date-time }
+    TransportOrderSummary:
+      type: object
+      required: [order_id, status, vehicle_profile, cargo_weight_kg, pickup_window_start, created_at]
+      properties:
+        order_id: { type: string, format: uuid }
+        status: { type: string, enum: [DRAFT, TENDERING, AWARDED, IN_EXECUTION, COMPLETED, CANCELLED] }
+        vehicle_profile: { type: string }
+        cargo_weight_kg: { type: integer, format: int64 }
+        handoff_ref: { type: string, format: uuid }
+        pickup_window_start: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        trip_id: { type: string, format: uuid }
+        trip_state: { type: string }
+    ShipperQuoteResponse:
+      type: object
+      required: [quote_id, order_id, gross_shipper_minor, settlement_track, currency_code, minor_unit_exponent, tax_rule_snapshot_id]
+      properties:
+        quote_id: { type: string, format: uuid }
+        order_id: { type: string, format: uuid }
+        gross_shipper_minor: { type: integer, format: int64 }
+        settlement_track: { type: string, enum: [PA_ESCROW, OFF_ESCROW_UTR] }
+        currency_code: { type: string }
+        minor_unit_exponent: { type: integer }
+        tax_rule_snapshot_id: { type: string, format: uuid }
+    CarrierOfferResponse:
+      type: object
+      required: [tender_id, offer_id, carrier_payable_minor, settlement_track, currency_code, minor_unit_exponent, estimated_tds_rate_bps, gst_mode, quote_lock_id, quote_lock_expires_at]
+      properties:
+        tender_id: { type: string, format: uuid }
+        offer_id: { type: string, format: uuid }
+        carrier_payable_minor: { type: integer, format: int64 }
+        settlement_track: { type: string, enum: [PA_ESCROW, OFF_ESCROW_UTR] }
+        currency_code: { type: string }
+        minor_unit_exponent: { type: integer }
+        estimated_tds_rate_bps: { type: integer }
+        gst_mode: { type: string }
+        quote_lock_id: { type: [string, 'null'], format: uuid }
+        quote_lock_expires_at: { type: [string, 'null'], format: date-time }
+    TripSummary:
+      type: object
+      required: [trip_id, order_id, state, execution_mode, settlement_track, commercial_access]
+      properties:
+        trip_id: { type: string, format: uuid }
+        order_id: { type: string, format: uuid }
+        state:
+          type: string
+          enum:
+            - AWARDED_PENDING_COMPLIANCE
+            - COMPLIANCE_HOLD
+            - DISPATCH_CLEARED
+            - IN_YMS_STAGING
+            - AT_PICKUP_LOADING
+            - IN_TRANSIT
+            - CANCELLED_ABORTED
+            - CANCELLED
+            - SPLIT_RECOVERY
+            - AT_CONSIGNEE_STAGING
+            - UNLOADING_DOCK
+            - DELIVERED_CLEAN
+            - DELIVERED_EXCEPTION
+            - AUDITED_3WAY
+            - DISPUTED_HOLD
+            - SETTLED
+        execution_mode: { type: string, enum: [A, B, C] }
+        settlement_track: { type: string, enum: [PA_ESCROW, OFF_ESCROW_UTR] }
+        commercial_access: { type: string, enum: [AUTHORIZED, REDACTED_ROLE_SCOPE] }
+        commercial_envelope:
+          type: [object, 'null']
+          properties:
+            amount_minor: { type: integer, format: int64 }
+            currency_code: { type: string }
+            minor_unit_exponent: { type: integer }
+    TenderAcceptRequest:
+      type: object
+      required: [vehicle_id, driver_pseudonym_id, execution_mode, expected_version]
+      properties:
+        vehicle_id: { type: string, format: uuid }
+        driver_pseudonym_id: { type: string, format: uuid }
+        execution_mode: { type: string, enum: [A, B] }
+        expected_version: { type: integer, format: int64 }
+        quote_lock_id:
+          type: string
+          format: uuid
+          description: Must match active quote lock when locked; omitted only for unlocked direct accept when no competitor holds an active lock.
+    CapacityLeaseResponse:
+      type: object
+      required: [lease_id, trip_id, fencing_token, device_session_seq, lease_expires_at]
+      properties:
+        lease_id: { type: string, format: uuid }
+        trip_id: { type: string, format: uuid }
+        fencing_token: { type: integer, format: int64 }
+        device_session_seq: { type: integer }
+        lease_expires_at: { type: string, format: date-time }
+    EwbPartBResponse:
+      type: object
+      required: [trip_id, ewb_number, part_b_status, valid_until_utc, gsp_provider]
+      properties:
+        trip_id: { type: string, format: uuid }
+        ewb_number: { type: string }
+        part_b_status: { type: string, enum: [ACTIVE, PENDING_HOLD] }
+        valid_until_utc: { type: string, format: date-time }
+        gsp_provider: { type: string, enum: [GSP_A, GSP_B] }
+    DriverAssignmentDeltaResponse:
+      type: object
+      required: [server_utc, assignments]
+      properties:
+        server_utc: { type: string, format: date-time }
+        assignments:
+          type: array
+          items:
+            type: object
+            required: [trip_id, order_id, state, fencing_token, device_session_seq, pod_session_secret, lease_expires_utc, ewb_part_b_status]
+            properties:
+              trip_id: { type: string, format: uuid }
+              order_id: { type: string, format: uuid }
+              state: { type: string }
+              fencing_token: { type: integer, format: int64 }
+              device_session_seq: { type: integer }
+              pod_session_secret: { type: string, minLength: 64, maxLength: 64 }
+              lease_expires_utc: { type: string, format: date-time }
+              ewb_part_b_status: { type: string }
+    EvidenceBatchRequest:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: object
+            required: [id, trip_id, device_session_seq, seq, fencing_token, event_type, payload_schema_version, canonical_payload_blob, device_signature, prev_chain_hash, entry_hash, created_utc]
+            properties:
+              id: { type: string }
+              trip_id: { type: string, format: uuid }
+              device_session_seq: { type: integer }
+              seq: { type: integer, format: int64 }
+              fencing_token: { type: integer, format: int64 }
+              event_type: { type: string }
+              payload_schema_version: { type: integer }
+              canonical_payload_blob: { type: string }
+              media_sha256: { type: string }
+              media_object_keys:
+                type: array
+                items: { type: string }
+              device_signature: { type: string }
+              prev_chain_hash: { type: string }
+              entry_hash: { type: string }
+              created_utc: { type: string, format: date-time }
+    EvidenceBatchResponse:
+      type: object
+      required: [receipts]
+      properties:
+        receipts:
+          type: array
+          items:
+            type: object
+            required: [id, seq, entry_hash, ack_state, server_receipt_id]
+            properties:
+              id: { type: string }
+              seq: { type: integer, format: int64 }
+              entry_hash: { type: string }
+              ack_state: { type: string, enum: [ACCEPTED, QUARANTINED_E1, REJECTED_SUPERSEDED] }
+              server_receipt_id: { type: string, format: uuid }
+              quarantine_reason: { type: string }
+    ConsigneeTrackSnapshot:
+      type: object
+      required: [trip_id, state, vehicle_reg, updated_at, commercial_access]
+      properties:
+        trip_id: { type: string, format: uuid }
+        state: { type: string }
+        vehicle_reg: { type: string }
+        updated_at: { type: string, format: date-time }
+        commercial_access: { type: string, enum: [REDACTED_ROLE_SCOPE] }
+    ConsigneePodSubmit:
+      type: object
+      required: [decision]
+      properties:
+        dock_pin: { type: string, minLength: 6, maxLength: 6, pattern: '^[0-9]{6}$' }
+        offline_qr_proof: { type: string, pattern: '^FMQR1\|[0-9a-fA-F-]{36}\|[0-9]+\|[0-9a-fA-F]+\|[0-9a-fA-F]{64}$' }
+        decision: { type: string, enum: [FULL_ACCEPT, PARTIAL_SHORTAGE, DAMAGED_REJECT] }
+        shortage_units: { type: integer, minimum: 0 }
+        notes: { type: string }
+      oneOf:
+        - required: [dock_pin]
+        - required: [offline_qr_proof]
+    ConsigneePodReceipt:
+      type: object
+      required: [trip_id, recorded_state, assurance_level, consumed_at]
+      properties:
+        trip_id: { type: string, format: uuid }
+        recorded_state: { type: string, enum: [DELIVERED_CLEAN, DELIVERED_EXCEPTION] }
+        assurance_level: { type: string, enum: [E3, E5] }
+        consumed_at: { type: string, format: date-time }
+    AuditDecisionRequest:
+      type: object
+      required: [action]
+      properties:
+        action: { type: string, enum: [APPROVE_PAYOUT, ISSUE_CHARGE_MEMO, HOLD_DISPUTE] }
+        memo_type: { type: string, enum: [CREDIT_MEMO, DEBIT_MEMO] }
+        memo_delta_minor: { type: integer, format: int64, minimum: 1 }
+        reason_code: { type: string }
+    AuditDecisionResponse:
+      type: object
+      required: [audit_id, trip_id, audit_status, entry_id]
+      properties:
+        audit_id: { type: string, format: uuid }
+        trip_id: { type: string, format: uuid }
+        audit_status: { type: string, enum: [MATCHED, HOLD_DISPUTE, MEMO_ADJUSTED] }
+        entry_id: { type: string, format: uuid }
+    ReconStatusResponse:
+      type: object
+      required: [run_id, executed_at, status, escrow_drift_minor, dead_man_age_seconds, off_escrow_commingling_total]
+      properties:
+        run_id: { type: string, format: uuid }
+        executed_at: { type: string, format: date-time }
+        status: { type: string, enum: [HEALTHY_ZERO_DRIFT, P1_DRIFT_DETECTED, FAILED] }
+        escrow_drift_minor: { type: integer, format: int64 }
+        dead_man_age_seconds: { type: integer, format: int64 }
+        off_escrow_commingling_total: { type: integer, format: int64 }
+paths:
+  /orgs/onboarding:
+    post:
+      operationId: onboardOrganization
+      summary: Onboard Shipper, Carrier, or 3PL organization and bootstrap CoA (S01)
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentOpt'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [org_type, jurisdiction_code, admin_email_or_sub, password, legal_name]
+              properties:
+                org_type: { type: string, enum: [SHIPPER, CARRIER, BROKER_3PL] }
+                jurisdiction_code: { type: string, minLength: 2, maxLength: 2 }
+                admin_email_or_sub: { type: string }
+                password: { type: string, minLength: 10 }
+                legal_name: { type: string }
+                gstin: { type: string }
+                pan: { type: string }
+      responses:
+        '201':
+          description: Organization onboarded and admin user initialized
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [org_id, user_id, org_type]
+                properties:
+                  org_id: { type: string, format: uuid }
+                  user_id: { type: string, format: uuid }
+                  org_type: { type: string }
+        '400': { $ref: '#/components/responses/ValidationError' }
+  /auth/otp:
+    post:
+      operationId: issueAuthOtp
+      summary: Dispatch SIM-bound driver OTP or login OTP (S01 / S10)
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/TraceparentOpt'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [org_id, purpose, identifier]
+              properties:
+                org_id: { type: string, format: uuid }
+                purpose: { type: string, enum: [DRIVER_SIM_OTP, HANDOFF_OTP, LOGIN_OTP] }
+                identifier: { type: string }
+      responses:
+        '202':
+          description: OTP challenge queued via WhatsApp/SMS
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [verification_id, expires_in_sec]
+                properties:
+                  verification_id: { type: string, format: uuid }
+                  expires_in_sec: { type: integer }
+        '400': { $ref: '#/components/responses/ValidationError' }
+  /auth/session:
+    get:
+      operationId: getAuthSession
+      summary: Resolve authenticated Better-Auth session
+      parameters:
+        - $ref: '#/components/parameters/TraceparentOpt'
+      responses:
+        '200':
+          description: Active user/org session
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user_id, org_id, role]
+                properties:
+                  user_id: { type: string, format: uuid }
+                  org_id: { type: string, format: uuid }
+                  role: { type: string }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+    post:
+      operationId: createAuthSession
+      summary: Authenticate org user or driver OTP (S01 / S10)
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/TraceparentOpt'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode, identifier, secret_or_otp]
+              properties:
+                mode: { type: string, enum: [PASSWORD, DRIVER_SIM_OTP] }
+                identifier: { type: string }
+                secret_or_otp: { type: string }
+      responses:
+        '200':
+          description: JWT issued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, user_id, org_id, role]
+                properties:
+                  token: { type: string }
+                  user_id: { type: string, format: uuid }
+                  org_id: { type: string, format: uuid }
+                  role: { type: string }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+  /maps/autocomplete:
+    get:
+      operationId: autocompletePlaces
+      summary: Proxy Mappls Routes autocomplete for S02 address selection
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 2 }
+        - $ref: '#/components/parameters/TraceparentReq'
+      responses:
+        '200':
+          description: Geocoded suggestions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [label, lat, lon]
+                      properties:
+                        label: { type: string }
+                        lat: { type: number }
+                        lon: { type: number }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+  /fleet/profile:
+    get:
+      operationId: getCarrierProfile
+      summary: Fetch carrier compliance profile, Sec 393(4) declaration & PA CPV status (S06)
+      parameters:
+        - $ref: '#/components/parameters/TraceparentReq'
+      responses:
+        '200':
+          description: Carrier compliance and PA onboarding profile
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [carrier_org_id, is_gta, aato_gt_5cr, owned_vehicles_count, sec393_4_declared, pa_cpv_verified]
+                properties:
+                  carrier_org_id: { type: string, format: uuid }
+                  is_gta: { type: boolean }
+                  aato_gt_5cr: { type: boolean }
+                  owned_vehicles_count: { type: integer }
+                  sec393_4_declared: { type: boolean }
+                  pa_cpv_verified: { type: boolean }
+                  pa_sub_merchant_id: { type: [string, 'null'] }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+  /fleet/vehicles:
+    get:
+      operationId: listVehicles
+      summary: List carrier vehicles with VAHAN TTL expiry state
+      parameters:
+        - $ref: '#/components/parameters/TraceparentReq'
+      responses:
+        '200':
+          description: Fleet vehicle list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [vehicle_id, reg_number, availability_status]
+                      properties:
+                        vehicle_id: { type: string, format: uuid }
+                        reg_number: { type: string }
+                        availability_status: { type: string }
+                        vahan_status: { type: string, enum: [VALID, EXPIRING, EXPIRED, UNKNOWN] }
+                        vahan_valid_until: { type: [string, 'null'], format: date-time }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+    post:
+      operationId: registerVehicle
+      summary: Register carrier truck
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reg_number, vehicle_profile, payload_capacity_kg]
+              properties:
+                reg_number: { type: string }
+                vehicle_profile: { type: string }
+                payload_capacity_kg: { type: integer }
+      responses:
+        '201':
+          description: Vehicle registered
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [vehicle_id, reg_number]
+                properties:
+                  vehicle_id: { type: string, format: uuid }
+                  reg_number: { type: string }
+        '409': { $ref: '#/components/responses/ConflictError' }
+  /fleet/drivers:
+    get:
+      operationId: listDrivers
+      summary: List carrier drivers with SARATHI DL verification status
+      parameters:
+        - $ref: '#/components/parameters/TraceparentReq'
+      responses:
+        '200':
+          description: Fleet drivers list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [driver_pseudonym_id, status]
+                      properties:
+                        driver_pseudonym_id: { type: string, format: uuid }
+                        status: { type: string }
+                        phone_verified_at: { type: [string, 'null'], format: date-time }
+                        sarathi_status: { type: string, enum: [VALID, EXPIRING, EXPIRED, UNKNOWN] }
+                        sarathi_valid_until: { type: [string, 'null'], format: date-time }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+    post:
+      operationId: registerDriver
+      summary: Onboard carrier driver tokenizing PII/DL/DOB into core_pii
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [legal_name, phone, dl_number, dob_iso]
+              properties:
+                legal_name: { type: string }
+                phone: { type: string }
+                dl_number: { type: string }
+                dob_iso: { type: string, format: date }
+                device_pubkey_ed25519: { type: string }
+      responses:
+        '201':
+          description: Driver created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [driver_pseudonym_id]
+                properties:
+                  driver_pseudonym_id: { type: string, format: uuid }
+        '409': { $ref: '#/components/responses/ConflictError' }
+  /fleet/declarations/sec393:
+    post:
+      operationId: submitSec393Declaration
+      summary: Declare <= 10 truck fleet status under IT Act 2025 Sec 393(4) Sl. No. 8
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [owned_vehicles_count, pan_number]
+              properties:
+                owned_vehicles_count: { type: integer, minimum: 1, maximum: 10 }
+                pan_number: { type: string }
+      responses:
+        '200':
+          description: Declaration saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sec393_4_declared, tds_rate_bps]
+                properties:
+                  sec393_4_declared: { type: boolean }
+                  tds_rate_bps: { type: integer }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /fleet/payee-accounts:
+    get:
+      operationId: listPayeeBankAccounts
+      summary: Fetch Payee-of-Record bank accounts and 48h cooldown status
+      parameters:
+        - $ref: '#/components/parameters/TraceparentReq'
+      responses:
+        '200':
+          description: Bank account list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [bank_account_id, ifsc_code, cooldown_until_utc]
+                      properties:
+                        bank_account_id: { type: string, format: uuid }
+                        ifsc_code: { type: string }
+                        cooldown_until_utc: { type: string, format: date-time }
+                        ops_approved_at: { type: [string, 'null'], format: date-time }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+    post:
+      operationId: updatePayeeBankAccount
+      summary: Update payout bank account triggering mandatory 48h Payee-of-Record lock
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account_number, ifsc_code]
+              properties:
+                account_number: { type: string }
+                ifsc_code: { type: string, minLength: 11, maxLength: 11 }
+      responses:
+        '201':
+          description: Account locked pending 48h cool-down and Ops sign-off
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [bank_account_id, cooldown_until_utc]
+                properties:
+                  bank_account_id: { type: string, format: uuid }
+                  cooldown_until_utc: { type: string, format: date-time }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+  /orders:
+    get:
+      operationId: listTransportOrders
+      summary: List shipper/3PL orders for S03 pipeline board
+      parameters:
+        - $ref: '#/components/parameters/TraceparentReq'
+      responses:
+        '200':
+          description: Order pipeline list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/TransportOrderSummary' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+    post:
+      operationId: createTransportOrder
+      summary: Create domestic FTL transport order prior to quoting and tendering
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TransportOrderCreate' }
+      responses:
+        '201':
+          description: Order created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TransportOrderSummary' }
+        '409': { $ref: '#/components/responses/ConflictError' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /orders/{orderId}/quotes:
+    post:
+      operationId: generateShipperQuote
+      summary: Compute shipper quote server-side enforcing P12 integer COGS <= 15% floor without exposing carrier payable
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [is_gta_fcm_itc]
+              properties:
+                is_gta_fcm_itc: { type: boolean }
+                target_shipper_ceiling_minor: { type: integer, format: int64 }
+      responses:
+        '201':
+          description: Quote computed above P12 margin floor
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShipperQuoteResponse' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /orders/{orderId}/tenders:
+    post:
+      operationId: publishTender
+      summary: Publish Rank 1 / Rank 2 / Spot tender from quoted order
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quote_id, cascade_rank, ttl_seconds]
+              properties:
+                quote_id: { type: string, format: uuid }
+                cascade_rank: { type: string, enum: [RANK_1, RANK_2, SPOT] }
+                ttl_seconds: { type: integer, minimum: 60 }
+                invited_carrier_org_id: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Tender published
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tender_id, status, expires_at]
+                properties:
+                  tender_id: { type: string, format: uuid }
+                  status: { type: string }
+                  expires_at: { type: string, format: date-time }
+        '409': { $ref: '#/components/responses/ConflictError' }
+  /orders/{orderId}/cancel:
+    post:
+      operationId: cancelTransportOrder
+      summary: Cancel open tender/order releasing any held leases
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      responses:
+        '200':
+          description: Cancelled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TransportOrderSummary' }
+        '409': { $ref: '#/components/responses/ConflictError' }
+  /tenders:
+    get:
+      operationId: listOpenTendersForCarrier
+      summary: Fetch eligible net carrier offers for S07 Load Board (zero shipper margins)
+      parameters:
+        - $ref: '#/components/parameters/TraceparentReq'
+      responses:
+        '200':
+          description: Eligible carrier tender offers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/CarrierOfferResponse' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+  /tenders/{tenderId}/lock:
+    post:
+      operationId: lockTenderQuote
+      summary: Acquire configurable 300s (max 600s) S07 quote_lock during dispatcher call
+      parameters:
+        - name: tenderId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      responses:
+        '200':
+          description: Quote-lock acquired
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CarrierOfferResponse' }
+        '409': { $ref: '#/components/responses/ConflictError' }
+  /tenders/{tenderId}/accept:
+    post:
+      operationId: acceptTender
+      summary: Exclusively allocate vehicle & driver via CAS + PG EXCLUDE USING gist
+      parameters:
+        - name: tenderId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TenderAcceptRequest' }
+      responses:
+        '200':
+          description: Capacity lease issued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CapacityLeaseResponse' }
+        '409': { $ref: '#/components/responses/ConflictError' }
+  /trips:
+    get:
+      operationId: listTrips
+      summary: List caller-participating trips with FSM status filtering (S03 / S04 / S08)
+      parameters:
+        - name: state
+          in: query
+          schema: { type: string }
+        - name: order_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+        - $ref: '#/components/parameters/TraceparentReq'
+      responses:
+        '200':
+          description: Paged trip list scoped by RLS trip_participants
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/TripSummary' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+  /trips/{tripId}:
+    get:
+      operationId: getTrip
+      summary: Fetch trip execution state with P7 commercial redaction
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/TraceparentReq'
+      responses:
+        '200':
+          description: Trip details
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TripSummary' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+  /trips/{tripId}/share-tokens:
+    get:
+      operationId: getTripShareLinks
+      summary: Retrieve Shipper-scoped /c/track and /c/pod shareable URLs for S04 (6-digit Dock PIN is dispatched out-of-band via SMS/WhatsApp on award)
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/TraceparentReq'
+      responses:
+        '200':
+          description: Shareable links
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ro_track_url, pod_action_url, action_token_expires_at]
+                properties:
+                  ro_track_url: { type: string, format: uri }
+                  pod_action_url: { type: string, format: uri }
+                  action_token_expires_at: { type: string, format: date-time }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+  /trips/{tripId}/telemetry:
+    get:
+      operationId: getTripTelemetry
+      summary: Fetch anonymized route/ping timeline via v_tenant_pings
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/TraceparentReq'
+      responses:
+        '200':
+          description: Ping trajectory
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [points]
+                properties:
+                  points:
+                    type: array
+                    items: { $ref: '#/components/schemas/GeoPoint' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+  /trips/{tripId}/compliance:
+    post:
+      operationId: evaluateTripCompliance
+      summary: Trigger ULIP VAHAN/SARATHI verification and EWB Part-A staging (T-4h or Spot)
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      responses:
+        '200':
+          description: Clearance status updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [clearance_status, part_a_status]
+                properties:
+                  clearance_status: { type: string }
+                  part_a_status: { type: string }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /trips/{tripId}/gate-clearance:
+    post:
+      operationId: issueProvisionalE2Clearance
+      summary: Authorize manual ULIP-outage E2 gate clearance (<= 24h SLA; never overrides EWB)
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason_code, evidence_object_key]
+              properties:
+                reason_code: { type: string }
+                evidence_object_key: { type: string }
+      responses:
+        '200':
+          description: Provisional E2 recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [clearance_status, e2_sla_deadline_utc]
+                properties:
+                  clearance_status: { type: string, enum: [PROVISIONAL_E2] }
+                  e2_sla_deadline_utc: { type: string, format: date-time }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+  /trips/{tripId}/ewb/part-b:
+    post:
+      operationId: updateEwbPartB
+      summary: Update NIC E-Way Bill Part-B via GSP_A adapter (clears Red Legal Hold)
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ewb_number, vehicle_no, reason_code]
+              properties:
+                ewb_number: { type: string }
+                vehicle_no: { type: string }
+                reason_code: { type: string }
+      responses:
+        '200':
+          description: Part-B updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EwbPartBResponse' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '503':
+          description: GSP outage (Red Legal Hold persists)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /trips/{tripId}/proxy-milestones:
+    post:
+      operationId: recordProxyMilestone
+      summary: Mode B proxy dispatcher milestone submission on behalf of app-less driver
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [event_type, recorded_utc]
+              properties:
+                event_type: { type: string, enum: [PICKUP_ARRIVED, GATE_OUT, DELIVERED] }
+                recorded_utc: { type: string, format: date-time }
+                media_object_key: { type: string }
+      responses:
+        '201':
+          description: Mode B E3 milestone stored
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [evidence_id, assurance_level]
+                properties:
+                  evidence_id: { type: string, format: uuid }
+                  assurance_level: { type: string }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /trips/{tripId}/handoff:
+    post:
+      operationId: rotateTripDeviceHandoff
+      summary: Verify OTP and rotate fencing_token + driver_pseudonym_id + device_session_seq
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [new_driver_pseudonym_id, new_device_pubkey_ed25519, otp_code]
+              properties:
+                new_driver_pseudonym_id: { type: string, format: uuid }
+                new_device_pubkey_ed25519: { type: string }
+                otp_code: { type: string }
+      responses:
+        '200':
+          description: Lease and session rotated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CapacityLeaseResponse' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+  /trips/{tripId}/abort-rescue:
+    post:
+      operationId: abortTripAndCreateRescueOrder
+      summary: Transition stranded trip to CANCELLED_ABORTED and generate linked parent_order_id rescue order
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason_code, rescue_origin, new_pickup_window_start, new_pickup_window_end]
+              properties:
+                reason_code: { type: string }
+                rescue_origin: { $ref: '#/components/schemas/GeoPoint' }
+                new_pickup_window_start: { type: string, format: date-time }
+                new_pickup_window_end: { type: string, format: date-time }
+      responses:
+        '201':
+          description: Rescue order created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TransportOrderSummary' }
+        '409': { $ref: '#/components/responses/ConflictError' }
+  /trips/{tripId}/quarantine/{evidenceId}/resolve:
+    post:
+      operationId: resolveQuarantineItem
+      summary: Platform Ops triage resolution for E1 quarantined evidence item
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: evidenceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, reason_note]
+              properties:
+                decision: { type: string, enum: [REMEDIATED, REJECTED] }
+                reason_note: { type: string }
+      responses:
+        '200':
+          description: Resolved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [quarantine_id, triage_status]
+                properties:
+                  quarantine_id: { type: string, format: uuid }
+                  triage_status: { type: string, enum: [REMEDIATED, REJECTED] }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+  /trips/{tripId}/disputes:
+    post:
+      operationId: openTripDispute
+      summary: Place trip into DISPUTED_HOLD locking disputed escrow balance
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [held_minor, reason_code]
+              properties:
+                held_minor: { type: integer, format: int64, minimum: 1 }
+                reason_code: { type: string }
+      responses:
+        '201':
+          description: Dispute opened
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dispute_id, status]
+                properties:
+                  dispute_id: { type: string, format: uuid }
+                  status: { type: string }
+        '409': { $ref: '#/components/responses/ConflictError' }
+  /driver/assignments:
+    get:
+      operationId: getDriverAssignments
+      summary: Delta sync active capacity leases and trips for Mobile SQLite cache
+      parameters:
+        - name: since
+          in: query
+          required: false
+          schema: { type: string, format: date-time }
+        - $ref: '#/components/parameters/TraceparentReq'
+      responses:
+        '200':
+          description: Assignments delta
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DriverAssignmentDeltaResponse' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+  /driver/evidence/batch:
+    post:
+      operationId: syncDriverEvidenceBatch
+      summary: Ingest sealed evidence batch preserving E1 tombstones and returning receipts
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EvidenceBatchRequest' }
+      responses:
+        '200':
+          description: Receipts returned
+          headers:
+            X-Evidence-Status:
+              schema: { type: string, enum: [ACCEPTED, PARTIAL_MIXED, QUARANTINED_E1, REJECTED_SUPERSEDED] }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EvidenceBatchResponse' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /telemetry/pings/batch:
+    post:
+      operationId: ingestTelemetryBatch
+      summary: Ingest RDP-compressed GPS pings (pre-insert skew quarantined into telemetry_quarantine)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pings]
+              properties:
+                pings:
+                  type: array
+                  items:
+                    type: object
+                    required: [device_id, lat, lon, speed_kmh, recorded_utc]
+                    properties:
+                      device_id: { type: string }
+                      trip_id: { type: string, format: uuid }
+                      lat: { type: number }
+                      lon: { type: number }
+                      speed_kmh: { type: number }
+                      recorded_utc: { type: string, format: date-time }
+      responses:
+        '202':
+          description: Accepted and quarantined counts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accepted_count, rejected_skew_count]
+                properties:
+                  accepted_count: { type: integer }
+                  rejected_skew_count: { type: integer }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+  /uploads/presign:
+    post:
+      operationId: createMediaUploadUrl
+      summary: Issue short-lived S3 presigned PUT URL bound to SHA-256 content hash
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [trip_id, sha256_hex, content_type]
+              properties:
+                trip_id: { type: string, format: uuid }
+                sha256_hex: { type: string, minLength: 64, maxLength: 64 }
+                content_type: { type: string }
+      responses:
+        '201':
+          description: Presigned PUT URL
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [object_key, upload_url]
+                properties:
+                  object_key: { type: string }
+                  upload_url: { type: string, format: uri }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+  /privacy/consent:
+    post:
+      operationId: recordDpdpConsent
+      summary: Record itemized Phase 1 DPDP Sec 5/6 consent
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [purpose_code, granted, notice_version]
+              properties:
+                purpose_code: { type: string, enum: [TRIP_GPS, DL_VERIFICATION, ORDER_DOCS] }
+                granted: { type: boolean }
+                notice_version: { type: string }
+      responses:
+        '201':
+          description: Consent saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [consent_id, recorded_utc]
+                properties:
+                  consent_id: { type: string, format: uuid }
+                  recorded_utc: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+  /privacy/erasure:
+    post:
+      operationId: requestDpdpErasure
+      summary: Execute pre-checked O(1) DEK crypto-shredding + S3 deletion preserving CGST_72M
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      responses:
+        '200':
+          description: Erasure complete
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [shredded_at, cgst_archive_url]
+                properties:
+                  shredded_at: { type: string, format: date-time }
+                  cgst_archive_url: { type: string, format: uri }
+        '409':
+          description: Deferred on active hold (returns ready 72-mo tax archive URL)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, cgst_archive_url, trace_id]
+                properties:
+                  code: { type: string, enum: [ERASURE_DEFERRED_ACTIVE_HOLD] }
+                  message: { type: string }
+                  cgst_archive_url: { type: string, format: uri }
+                  trace_id: { type: string }
+  /consignee/track/{roToken}:
+    get:
+      operationId: getConsigneeTrack
+      summary: Zero-login JSON ETA projection (SSR companion served on /c/track/{roToken})
+      security: []
+      parameters:
+        - name: roToken
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/TraceparentOpt'
+      responses:
+        '200':
+          description: Anonymized tracker
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConsigneeTrackSnapshot' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+  /consignee/pod/{actionToken}/unlock:
+    post:
+      operationId: unlockConsigneePodPin
+      summary: Validate 6-digit Dock PIN and set short-lived HttpOnly cookie without consuming token (SSR paired with /c/pod/{actionToken}/unlock)
+      security: []
+      parameters:
+        - name: actionToken
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/TraceparentOpt'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dock_pin]
+              properties:
+                dock_pin: { type: string, minLength: 6, maxLength: 6, pattern: '^[0-9]{6}$' }
+      responses:
+        '200':
+          description: Dock PIN verified; short-lived HttpOnly unlock cookie set
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [unlocked, remaining_attempts]
+                properties:
+                  unlocked: { type: boolean }
+                  remaining_attempts: { type: integer }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+  /consignee/pod/{actionToken}:
+    post:
+      operationId: submitConsigneePod
+      summary: Zero-login E5 ePOD acceptance via 6-digit Dock PIN or Offline Challenge QR (SSR at /c/pod/{actionToken})
+      security: []
+      parameters:
+        - name: actionToken
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/TraceparentOpt'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConsigneePodSubmit' }
+      responses:
+        '200':
+          description: Consignee ePOD recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConsigneePodReceipt' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '409': { $ref: '#/components/responses/ConflictError' }
+  /consignee/pod/{actionToken}/receipt.pdf:
+    get:
+      operationId: downloadConsigneePodReceiptPdf
+      summary: Download ePOD signed receipt PDF generated by @fleetmatch/reports pdfkit (SSR companion /c/pod/{actionToken}/receipt.pdf)
+      security: []
+      parameters:
+        - name: actionToken
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/TraceparentOpt'
+      responses:
+        '200':
+          description: Consignee PDF receipt
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+  /settlements:
+    get:
+      operationId: listSettlements
+      summary: List pending/completed 3-way audits, invoices, UTRs, advances & TDS summary for S05 and S09
+      parameters:
+        - name: settlement_track
+          in: query
+          schema: { type: string, enum: [PA_ESCROW, OFF_ESCROW_UTR, WORKING_CAPITAL_ADVANCE] }
+        - name: audit_status
+          in: query
+          schema: { type: string, enum: [PENDING, MATCHED, HOLD_DISPUTE, MEMO_ADJUSTED] }
+        - $ref: '#/components/parameters/TraceparentReq'
+      responses:
+        '200':
+          description: Segregated settlement overview
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, track_balances]
+                properties:
+                  track_balances:
+                    type: object
+                    required: [pa_escrow_minor, off_escrow_minor, advance_outstanding_minor]
+                    properties:
+                      pa_escrow_minor: { type: integer, format: int64 }
+                      off_escrow_minor: { type: integer, format: int64 }
+                      advance_outstanding_minor: { type: integer, format: int64 }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [trip_id, settlement_track, trip_state, envelope_amount_minor]
+                      properties:
+                        trip_id: { type: string, format: uuid }
+                        settlement_track: { type: string, enum: [PA_ESCROW, OFF_ESCROW_UTR] }
+                        trip_state: { type: string }
+                        envelope_amount_minor: { type: integer, format: int64 }
+                        invoice_id: { type: [string, 'null'], format: uuid }
+                        invoice_number: { type: [string, 'null'] }
+                        audit_status: { type: [string, 'null'], enum: [MATCHED, HOLD_DISPUTE, MEMO_ADJUSTED, null] }
+                        evidence_grade: { type: [string, 'null'] }
+                        tds_deducted_minor: { type: integer, format: int64 }
+                        utr_reference: { type: [string, 'null'] }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+  /settlements/batches:
+    get:
+      operationId: listPayoutBatches
+      summary: List T+1 PA_ESCROW and tracked payout batches for S09 and S17
+      parameters:
+        - $ref: '#/components/parameters/TraceparentReq'
+      responses:
+        '200':
+          description: Payout batches
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [batch_id, settlement_track, total_minor, status, created_at]
+                      properties:
+                        batch_id: { type: string, format: uuid }
+                        settlement_track: { type: string, enum: [PA_ESCROW, OFF_ESCROW_UTR] }
+                        total_minor: { type: integer, format: int64 }
+                        pa_batch_ref: { type: [string, 'null'] }
+                        status: { type: string, enum: [STAGED, SUBMITTED, SETTLED, FAILED] }
+                        created_at: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+  /settlements/{tripId}/escrow/intent:
+    post:
+      operationId: createPaEscrowIntent
+      summary: Record INFLIGHT escrow intent prior to Razorpay Route capture
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      responses:
+        '201':
+          description: Escrow order intent created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pa_order_id, entry_id]
+                properties:
+                  pa_order_id: { type: string }
+                  entry_id: { type: string, format: uuid }
+        '409': { $ref: '#/components/responses/ConflictError' }
+  /settlements/{tripId}/invoices:
+    post:
+      operationId: submitFreightInvoice
+      summary: Attach carrier GTA Rule 48(4) or IRN invoice prior to 3-way audit
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [invoice_number, total_minor, gta_rule48_exempt]
+              properties:
+                invoice_number: { type: string }
+                total_minor: { type: integer, format: int64 }
+                gta_rule48_exempt: { type: boolean }
+                irp_irn: { type: string }
+      responses:
+        '201':
+          description: Invoice stored
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invoice_id, trip_id]
+                properties:
+                  invoice_id: { type: string, format: uuid }
+                  trip_id: { type: string, format: uuid }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /settlements/{tripId}/audit:
+    post:
+      operationId: auditAndSettleTrip
+      summary: Execute 3-way audit and settle PA_ESCROW / OFF_ESCROW_UTR or issue differential memo
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AuditDecisionRequest' }
+      responses:
+        '200':
+          description: Ledger entry posted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditDecisionResponse' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '409': { $ref: '#/components/responses/ConflictError' }
+  /settlements/{tripId}/utr:
+    post:
+      operationId: recordOffEscrowUtr
+      summary: Record interbank UTR payment on OFF_ESCROW_UTR trip
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [utr_reference, paid_minor]
+              properties:
+                utr_reference: { type: string }
+                paid_minor: { type: integer, format: int64 }
+      responses:
+        '201':
+          description: UTR recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [utr_id, utr_reference]
+                properties:
+                  utr_id: { type: string, format: uuid }
+                  utr_reference: { type: string }
+        '409': { $ref: '#/components/responses/ConflictError' }
+  /settlements/{tripId}/advances:
+    post:
+      operationId: recordWorkingCapitalAdvance
+      summary: Record or offset isolated WORKING_CAPITAL_ADVANCE fuel/bata entry
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, amount_minor]
+              properties:
+                action: { type: string, enum: [DISBURSE_ADVANCE, OFFSET_AT_SETTLEMENT] }
+                amount_minor: { type: integer, format: int64 }
+      responses:
+        '201':
+          description: Advance ledger entry committed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entry_id, settlement_track]
+                properties:
+                  entry_id: { type: string, format: uuid }
+                  settlement_track: { type: string, enum: [WORKING_CAPITAL_ADVANCE] }
+        '409': { $ref: '#/components/responses/ConflictError' }
+  /ops/quarantine:
+    get:
+      operationId: listOpsQuarantineQueue
+      summary: Fetch E1 quarantined items for Platform Ops S16
+      parameters:
+        - $ref: '#/components/parameters/TraceparentReq'
+      responses:
+        '200':
+          description: Open E1 items
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [quarantine_id, trip_id, reason_code, triage_status]
+                      properties:
+                        quarantine_id: { type: string, format: uuid }
+                        trip_id: { type: string, format: uuid }
+                        reason_code: { type: string }
+                        triage_status: { type: string }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+  /ops/disputes:
+    get:
+      operationId: listOpsDisputes
+      summary: Fetch open trip disputes for Platform Ops S16
+      parameters:
+        - $ref: '#/components/parameters/TraceparentReq'
+      responses:
+        '200':
+          description: Open disputes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [dispute_id, trip_id, held_minor, status]
+                      properties:
+                        dispute_id: { type: string, format: uuid }
+                        trip_id: { type: string, format: uuid }
+                        held_minor: { type: integer, format: int64 }
+                        status: { type: string }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+  /ops/trips/{tripId}/e3-release:
+    post:
+      operationId: releaseAgingE3Escrow
+      summary: Release 72h-aged E3 dispute hold or approve manual PA payout release (S16)
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      responses:
+        '200':
+          description: Aged E3 escrow hold released to payout audit queue
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditDecisionResponse' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '409': { $ref: '#/components/responses/ConflictError' }
+  /ops/payee-accounts/{bankAccountId}/approve:
+    post:
+      operationId: approvePayeeBankChange
+      summary: Approve Payee-of-Record bank change after 48h cool-down and penny-drop confirmation (S17)
+      parameters:
+        - name: bankAccountId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceparentReq'
+      responses:
+        '200':
+          description: Bank account approved for PA payouts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [bank_account_id, ops_approved_at]
+                properties:
+                  bank_account_id: { type: string, format: uuid }
+                  ops_approved_at: { type: string, format: date-time }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '409': { $ref: '#/components/responses/ConflictError' }
+  /webhooks/pa:
+    post:
+      operationId: handlePaymentAggregatorWebhook
+      summary: Verify Razorpay Route HMAC header and commit INFLIGHT escrow entries
+      security: []
+      parameters:
+        - name: X-Razorpay-Signature
+          in: header
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/TraceparentOpt'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [event, payload]
+              properties:
+                event: { type: string }
+                payload:
+                  type: object
+                  additionalProperties: true
+      responses:
+        '200':
+          description: Webhook verified
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [received]
+                properties:
+                  received: { type: boolean }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+  /recon/status:
+    get:
+      operationId: getReconciliationStatus
+      summary: Query hourly 4-way reconciliation parity and dead-man switch health
+      parameters:
+        - $ref: '#/components/parameters/TraceparentReq'
+      responses:
+        '200':
+          description: Parity snapshot
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReconStatusResponse' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+  /reports/exports:
+    get:
+      operationId: exportLegDocumentOrCsv
+      summary: Render role-scoped pdfkit leg PDF or redacted CSV summary
+      parameters:
+        - name: tripId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: format
+          in: query
+          required: true
+          schema: { type: string, enum: [pdf, csv] }
+        - $ref: '#/components/parameters/TraceparentReq'
+      responses:
+        '200':
+          description: Document payload
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            text/csv:
+              schema: { type: string }
+        '403': { $ref: '#/components/responses/ForbiddenError' }

@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "api", "runtimeExecutable": "npm", "runtimeArgs": ["run", "start", "-w", "@fleetmatch/api"], "port": 4000, "url": "http://localhost:4000" },
+    { "name": "web", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "-w", "@fleetmatch/web"], "port": 5173 }
+  ]
+}
