@@ -1,6 +1,8 @@
 // Freight Network HTTP API: quotes, shipments, load board, quote locks, award, bids, contracts, addresses.
 
 import type { App } from '../lib/http.ts';
+import { facilityScores, profilesFor, profitForLoad } from '../modules/insights.ts';
+import { cityRules, entryForLoad } from '../modules/groundops.ts';
 import { Type as T } from 'typebox';
 import { haversineKm, roadKm, vehicleClass, VEHICLE_CLASSES } from '@fleetmatch/shared';
 import { auth, IdParams, Paging, paging } from '../lib/http.ts';
@@ -150,6 +152,9 @@ export function registerFreightRoutes(app: App) {
         for (const t of tenders) out.set(t.id, await netPayoutCard(sql, actor.orgId, t.offer_payout_minor, isInterstate((t.load.origin as { state?: string }).state, (t.load.destination as { state?: string }).state)));
         return out;
       });
+      // Per-truck profitability and the shipper facility's track record on waiting times.
+      const { profiles, facilities, rules } = await S.db.system(async (sql) => ({ profiles: await profilesFor(sql, actor.orgId), facilities: await facilityScores(sql), rules: await cityRules(sql) }));
+      const facility = (shipperOrgId: string, stop: 'PICKUP' | 'DROP', place: string | null) => facilities.find((f) => f.shipper_org_id === shipperOrgId && f.stop === stop && f.place_code === place) ?? null;
       const items = tenders.map((t) => {
         const load = t.load as { weightKg: number; bodyType: string; distanceKm: number };
         const compatible = vehicles.filter((v) => v.capacity_kg >= load.weightKg && v.body_type === load.bodyType);
@@ -174,6 +179,9 @@ export function registerFreightRoutes(app: App) {
           shipper: { name: t.shipper_name, rating: t.shipper_rating, trustScore: t.shipper_trust },
           offer: { payoutMinor: t.offer_payout_minor, perKmMinor: perKm, escalations: t.escalations, card: cards.get(t.id) },
           match: { score: matchScore, compatibleVehicles: compatible.length, nearest: best, backhaul: backhaul ? { tripId: backhaul.tr.id, tripRef: backhaul.tr.ref, km: Math.round(backhaul.km), vehicleId: backhaul.tr.vehicle_id } : null },
+          economics: profitForLoad(profiles, backhaul?.tr.vehicle_id ?? best?.vehicleId, t.offer_payout_minor, load.distanceKm, deadhead),
+          facility: { pickup: facility(t.shipper_org_id, 'PICKUP', t.origin_code), drop: facility(t.shipper_org_id, 'DROP', t.dest_code) },
+          entry: entryForLoad(rules, t.vehicle_class, t.origin_code, t.dest_code, new Date(t.pickup_from), Number((t.load as { transitMin?: number }).transitMin ?? 0)),
           myBidMinor: myBids.find((b) => b.tender_id === t.id)?.amount_minor ?? null,
           quoteLock: lock ? { id: lock.id, lockedPayoutMinor: lock.locked_payout_minor, expiresAt: lock.expires_at } : null,
         };

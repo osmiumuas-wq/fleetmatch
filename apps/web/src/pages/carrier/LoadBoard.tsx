@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { PLACES } from '@fleetmatch/shared';
-import { Clock, Gavel, Lock, MapPin, Package, Repeat, ShieldCheck, Star, Truck } from 'lucide-react';
+import { Clock, Gavel, Octagon, Hourglass, IndianRupee, Lock, MapPin, Package, Repeat, ShieldCheck, Star, Truck } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useAction } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
@@ -76,6 +76,14 @@ function LoadCard({ t, onAccept, onBid }: { t: Any; onAccept: () => void; onBid:
           <div className="mt-1 text-[11px] text-ink-3">{card.settlementNote}{load.ewbRequired ? ' · e-way bill handled for you' : ''}</div>
         </div>
       )}
+      {t.economics && <ProfitStrip e={t.economics} />}
+      <EntryStrip entry={t.entry} />
+      {(t.facility?.pickup?.median_dwell_min > 240 || t.facility?.drop?.median_dwell_min > 240) && (
+        <div className="mt-2 flex items-start gap-1.5 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          <Hourglass size={13} className="mt-0.5 shrink-0" />
+          <span>Slow dock: {[t.facility.pickup && `loading ${duration(t.facility.pickup.median_dwell_min)}`, t.facility.drop && `unloading ${duration(t.facility.drop.median_dwell_min)}`].filter(Boolean).join(' · ')} median wait. Detention is billed automatically after 6 h.</span>
+        </div>
+      )}
       <div className="mt-3 flex items-center gap-2 text-xs text-ink-3">
         <MapPin size={13} />
         {t.match.backhaul ? `Your truck frees up ${t.match.backhaul.km} km away` : t.match.nearest ? `Nearest truck ${t.match.nearest.registrationNo}: ${km(t.match.nearest.deadheadKm)} to pickup` : t.match.compatibleVehicles ? 'Compatible trucks available' : 'No compatible truck free'}
@@ -93,6 +101,45 @@ function LoadCard({ t, onAccept, onBid }: { t: Any; onAccept: () => void; onBid:
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+const VERDICT: Record<string, { tone: 'good' | 'warn' | 'bad'; label: string }> = { GOOD: { tone: 'good', label: 'Profitable' }, THIN: { tone: 'warn', label: 'Thin margin' }, LOSS: { tone: 'bad', label: 'Loss-making' } };
+
+// What this load leaves in the owner's pocket for a specific truck, after diesel, tolls, wear and fixed costs.
+// City truck no-entry windows at pickup and drop: the wait is real time the truck is not earning.
+function EntryStrip({ entry }: { entry?: Any }) {
+  const rows = (['pickup', 'drop'] as const).map((k) => [k, entry?.[k]] as const).filter(([, e]) => e?.blocked);
+  if (!rows.length) return null;
+  return (
+    <div className="mt-2 space-y-1 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+      {rows.map(([k, e]) => (
+        <div key={k} className="flex items-start gap-1.5"><Octagon size={13} className="mt-0.5 shrink-0" aria-hidden />
+          <span><b>{k === 'pickup' ? 'Pickup' : 'Delivery'}: {e.city}</b> closed to trucks {e.window}; earliest entry {e.opensAt} (≈{duration(e.waitMin)} wait){e.exempt ? `. Exempt: ${e.exempt}` : ''}{e.status !== 'IN_FORCE' ? ' · indicative' : ''}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ProfitStrip({ e }: { e: Any }) {
+  const [open, setOpen] = useState(false);
+  const v = VERDICT[e.verdict] ?? VERDICT.THIN!;
+  return (
+    <div className="mt-2 rounded-lg border border-line px-3 py-2 text-xs">
+      <button type="button" className="flex w-full items-center gap-2 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <Badge tone={v.tone} icon={<IndianRupee size={11} />}>{v.label}</Badge>
+        <span className="text-ink-2">{e.profitMinor >= 0 ? 'Profit' : 'Loss'} <b className="tabular">{money(Math.abs(e.profitMinor))}</b> on {e.regNo}{e.emptyKm ? ` incl. ${km(e.emptyKm)} empty` : ''}</span>
+        <span className="ml-auto text-ink-3">break-even {money(e.breakEvenPerKmMinor)}/km</span>
+      </button>
+      {open && (
+        <div className="mt-2 space-y-0.5 border-t border-line pt-2">
+          {(e.lines as Any[]).map((l) => <div key={l.label} className="flex justify-between"><span className="text-ink-3">{l.label}</span><span className="tabular">{money(l.amountMinor)}</span></div>)}
+          <div className="flex justify-between font-medium"><span>Margin</span><span>{e.marginPct}%</span></div>
+          {!e.customCosts && <div className="text-[11px] text-ink-3">Standard costs for this truck size — enter your own in Truck economics.</div>}
+        </div>
+      )}
     </div>
   );
 }

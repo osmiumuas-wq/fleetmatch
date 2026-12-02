@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BadgeCheck, Briefcase, Camera, CheckCircle2, CloudOff, Home, IndianRupee, Languages, LifeBuoy, LogOut, MapPin, Minus, Phone, Plus, RefreshCw, ShieldAlert, Siren, ThumbsDown, ThumbsUp, Trash2, User, Users, Utensils } from 'lucide-react';
+import { BadgeCheck, Briefcase, Camera, CheckCircle2, CloudOff, Home, IndianRupee, Languages, LifeBuoy, LogOut, MapPin, Minus, Moon, Octagon, Phone, Plus, RefreshCw, ShieldAlert, Siren, ThumbsDown, ThumbsUp, Trash2, User, Users, Utensils } from 'lucide-react';
 import { HALT_REASONS, offlineDeliveryCode } from '@fleetmatch/shared';
 import { api, ApiError, errorMessage } from '../../lib/api';
 import { useAuth, type Me } from '../../lib/auth';
@@ -341,7 +341,10 @@ function TripTab({ L, lang, home, loading, chain, record, box, refreshBox }: { L
         {trip.etaAt && <div className="mt-2 text-sm">ETA <strong>{dateTime(trip.etaAt)}</strong></div>}
         <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-sky-600" style={{ width: `${Math.max(2, Number(trip.progressPct ?? 0))}%` }} /></div>
       </section>
+      <FatigueBanner L={L} />
+      <RoutePlanCard L={L} tripId={trip.id} state={state} />
       <PapersButton L={L} />
+      <CheckpointButton L={L} lang={lang} />
       {quarantined.length > 0 && (
         <section className="space-y-2">
           {quarantined.map((q) => (
@@ -449,6 +452,135 @@ function PapersButton({ L }: { L: (k: Key) => string }) {
             </ul>
           </div>
         )}
+      </Modal>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- fatigue guard (Motor Transport Workers Act limits)
+// Honest arrival time, city no-entry window and the dock slot for the next stop.
+function RoutePlanCard({ L, tripId, state }: { L: (k: Key) => string; tripId: string; state: string }) {
+  const stop = ['IN_TRANSIT', 'UNLOADING_DOCK'].includes(state) ? 'DROP' : 'PICKUP';
+  const plan = useQuery({ queryKey: ['trip-plan', tripId, 1], queryFn: () => api.get<Any>(`/api/v1/trips/${tripId}/plan`), refetchInterval: 10 * 60_000 });
+  const slot = useQuery({ queryKey: ['dock-slots', tripId, stop], queryFn: () => api.get<Any>(`/api/v1/trips/${tripId}/dock-slots?stop=${stop}`), retry: false });
+  const p = plan.data;
+  const a = slot.data?.appointment;
+  const entry = stop === 'PICKUP' ? p?.pickupEntry : p?.entry;
+  if (!p && !a) return null;
+  const hm = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false });
+  return (
+    <section className="space-y-2 rounded-2xl border border-line bg-white p-4 text-sm">
+      {p && <div className="flex items-center justify-between gap-2"><span className="text-ink-3">{L('realEta')}</span><strong className={p.lateByMin ? 'text-critical' : ''}>{dateTime(p.arriveAt)}</strong></div>}
+      {entry?.blocked && <div className="flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-amber-900" role="status"><Octagon size={20} className="shrink-0" aria-hidden /><div><div className="font-semibold">{L('noEntry')}: {entry.city} {entry.window}</div><div>{L('entryFrom')} <strong>{entry.opensAt}</strong></div></div></div>}
+      {a && a.status === 'BOOKED' && <div className="rounded-xl bg-sky-50 p-3 text-sky-900"><div className="flex justify-between gap-2"><span className="font-semibold">{L('dockSlot')}</span><strong>{dateTime(a.slot_start)}–{hm(a.slot_end)}</strong></div><div className="mt-1 text-xs">{slot.data?.dock?.name} · {L('dockLate')}</div></div>}
+    </section>
+  );
+}
+
+function FatigueBanner({ L }: { L: (k: Key) => string }) {
+  const q = useQuery({ queryKey: ['driver-fatigue'], queryFn: () => api.get<Any>('/api/v1/driver/fatigue'), refetchInterval: 5 * 60_000 });
+  const f = q.data;
+  if (!f) return null;
+  if (f.level === 'OK') {
+    return f.stats ? <div className="flex items-center justify-between rounded-2xl bg-green-50 px-4 py-2 text-sm text-green-900"><span>{L('breakIn')}</span><strong>{Math.floor(f.breakDueInMin / 60)}h {f.breakDueInMin % 60}m</strong></div> : null;
+  }
+  const now = f.level === 'REST_NOW';
+  return (
+    <section className={cx('rounded-2xl p-4', now ? 'bg-critical text-white' : 'border border-amber-300 bg-amber-50 text-amber-900')} role={now ? 'alert' : 'status'}>
+      <div className="flex items-start gap-3"><Moon size={26} className="shrink-0" aria-hidden /><div><div className="text-lg font-semibold leading-snug">{L(now ? 'restNow' : 'restSoon')}</div>{f.reasons[0] && <div className={cx('mt-1 text-sm', now ? 'text-red-100' : '')}>{f.reasons[0]}</div>}</div></div>
+      {(f.restStops as Any[]).length > 0 && (
+        <div className={cx('mt-3 rounded-xl p-3 text-sm', now ? 'bg-white/15' : 'bg-white')}>
+          <div className="mb-1 font-semibold">{L('restStops')}</div>
+          <ul className="space-y-1">{(f.restStops as Any[]).map((s) => <li key={s.id} className="flex justify-between gap-2"><span className="truncate">{s.verified ? '✓ ' : ''}{s.name}</span><a className="shrink-0 font-semibold underline" href={`https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}`} target="_blank" rel="noreferrer">{s.km} km</a></li>)}</ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- stopped by police / RTO / GST squad
+const CP_KINDS = ['POLICE', 'RTO', 'GST_MOBILE_SQUAD', 'STATE_BORDER', 'FOREST', 'WEIGHBRIDGE_CHECK', 'OTHER'] as const;
+const CP_LABEL: Record<string, Record<Lang, string>> = {
+  POLICE: { en: 'Police', hi: 'पुलिस', ta: 'போலீஸ்' },
+  RTO: { en: 'RTO', hi: 'RTO', ta: 'RTO' },
+  GST_MOBILE_SQUAD: { en: 'GST squad', hi: 'GST दस्ता', ta: 'GST குழு' },
+  STATE_BORDER: { en: 'State border', hi: 'राज्य सीमा', ta: 'மாநில எல்லை' },
+  FOREST: { en: 'Forest check', hi: 'वन चौकी', ta: 'வனச் சோதனை' },
+  WEIGHBRIDGE_CHECK: { en: 'Weighbridge', hi: 'धर्म काँटा', ta: 'எடை மேடை' },
+  OTHER: { en: 'Other', hi: 'अन्य', ta: 'மற்றவை' },
+};
+const CP_OUTCOMES: Array<[string, Record<Lang, string>]> = [
+  ['CLEARED', { en: 'Let go, no fine', hi: 'छोड़ दिया, कोई जुर्माना नहीं', ta: 'விடுவித்தனர், அபராதம் இல்லை' }],
+  ['FINE_WITH_RECEIPT', { en: 'Fine paid, got receipt', hi: 'जुर्माना भरा, रसीद मिली', ta: 'அபராதம் செலுத்தி ரசீது பெற்றேன்' }],
+  ['GOODS_DETAINED', { en: 'Goods held', hi: 'माल रोका गया', ta: 'சரக்கு நிறுத்தப்பட்டது' }],
+  ['VEHICLE_DETAINED', { en: 'Truck held', hi: 'ट्रक रोका गया', ta: 'லாரி நிறுத்தப்பட்டது' }],
+  ['UNOFFICIAL_DEMAND', { en: 'Asked for money, no receipt', hi: 'बिना रसीद पैसे माँगे', ta: 'ரசீது இல்லாமல் பணம் கேட்டனர்' }],
+];
+
+function CheckpointButton({ L, lang }: { L: (k: Key) => string; lang: Lang }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [pick, setPick] = useState(false);
+  const [end, setEnd] = useState(false);
+  const [guide, setGuide] = useState<string[] | null>(null);
+  const [outcome, setOutcome] = useState('');
+  const [amount, setAmount] = useState('');
+  const [receipt, setReceipt] = useState('');
+  const [mov, setMov] = useState('');
+  const [busy, setBusy] = useState(false);
+  const q = useQuery({ queryKey: ['driver-checkpoints'], queryFn: () => api.get<Any>('/api/v1/checkpoints') });
+  const open = ((q.data?.stops ?? []) as Any[]).find((s) => !s.ended_at);
+  const here = () => new Promise<{ lat?: number; lon?: number }>((res) => {
+    if (!navigator.geolocation) return res({});
+    navigator.geolocation.getCurrentPosition((p) => res({ lat: p.coords.latitude, lon: p.coords.longitude }), () => res({}), { timeout: 5000, maximumAge: 120_000 });
+  });
+  const start = async (kind: string) => {
+    setBusy(true);
+    try {
+      const r = await api.post<Any>('/api/v1/checkpoints', { kind, ...(await here()) });
+      setPick(false);
+      if (r.guide) setGuide(r.guide);
+      void qc.invalidateQueries({ queryKey: ['driver-checkpoints'] });
+    } catch (e) { toast.error(e); } finally { setBusy(false); }
+  };
+  const finish = async () => {
+    setBusy(true);
+    try {
+      await api.post(`/api/v1/checkpoints/${open!.id}/end`, { outcome, ...(amount ? { amountMinor: Math.round(Number(amount) * 100) } : {}), ...(receipt ? { receiptRef: receipt.trim() } : {}), ...(mov ? { movRefs: { 'MOV-02': mov.trim() } } : {}) });
+      setEnd(false); setOutcome(''); setAmount(''); setReceipt(''); setMov('');
+      toast.success(L('stopDone'));
+      void qc.invalidateQueries({ queryKey: ['driver-checkpoints'] });
+    } catch (e) { toast.error(e); } finally { setBusy(false); }
+  };
+  const needsReceipt = outcome === 'FINE_WITH_RECEIPT';
+  return (
+    <>
+      {open ? (
+        <button onClick={() => setEnd(true)} className="flex w-full items-center justify-between rounded-2xl bg-amber-500 px-4 py-3 text-left text-white">
+          <span className="flex items-center gap-2 text-base font-semibold"><Siren size={20} aria-hidden />{L('stopOngoing')} · {CP_LABEL[open.kind]?.[lang] ?? titleCase(open.kind)}</span>
+          <span className="text-sm font-semibold underline">{L('stopDone')}</span>
+        </button>
+      ) : (
+        <button onClick={() => setPick(true)} className="flex w-full items-center justify-between rounded-2xl border border-line bg-white px-4 py-3 text-left">
+          <span className="flex items-center gap-2 text-base font-semibold"><Siren size={20} className="text-amber-600" aria-hidden />{L('stopped')}</span>
+          <span className="max-w-[50%] text-right text-xs text-ink-3">{L('stoppedHint')}</span>
+        </button>
+      )}
+      <Modal open={pick} onClose={() => setPick(false)} title={L('whoStopped')}>
+        <div className="grid grid-cols-2 gap-3">
+          {CP_KINDS.map((k) => <button key={k} disabled={busy} onClick={() => void start(k)} className="h-16 rounded-2xl border border-line bg-white px-3 text-base font-semibold active:bg-slate-100 disabled:opacity-50">{CP_LABEL[k]![lang]}</button>)}
+        </div>
+      </Modal>
+      <Modal open={!!guide} onClose={() => setGuide(null)} title="GST check">
+        <ol className="list-decimal space-y-2 pl-5 text-base">{(guide ?? []).map((s) => <li key={s}>{s}</li>)}</ol>
+      </Modal>
+      <Modal open={end} onClose={() => setEnd(false)} title={L('howEnded')} footer={<Button size="lg" loading={busy} disabled={!outcome || (needsReceipt && (!receipt.trim() || !amount))} onClick={() => void finish()}>{L('save')}</Button>}>
+        <div className="space-y-2">
+          {CP_OUTCOMES.map(([k, label]) => <button key={k} onClick={() => setOutcome(k)} className={cx('w-full rounded-2xl border px-4 py-3 text-left text-base font-semibold', outcome === k ? 'border-brand bg-sky-50' : 'border-line bg-white')}>{label[lang]}</button>)}
+          {(needsReceipt || outcome === 'UNOFFICIAL_DEMAND') && <Field label={L('amountPaid')}><Input className="h-12 text-lg" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} /></Field>}
+          {needsReceipt && <Field label={L('receiptNo')}><Input className="h-12 text-lg" value={receipt} onChange={(e) => setReceipt(e.target.value)} /></Field>}
+          {open?.kind === 'GST_MOBILE_SQUAD' && outcome === 'GOODS_DETAINED' && <Field label="MOV-02 number"><Input className="h-12 text-lg" value={mov} onChange={(e) => setMov(e.target.value)} /></Field>}
+        </div>
       </Modal>
     </>
   );

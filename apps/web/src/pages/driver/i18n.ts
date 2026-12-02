@@ -54,6 +54,23 @@ const S = {
   save: { en: 'Save', hi: 'सेव करें', ta: 'சேமி' },
   papers: { en: 'Show papers', hi: 'कागज़ात दिखाएँ', ta: 'ஆவணங்களைக் காட்டு' },
   papersHint: { en: 'Show this screen at a police or RTO check', hi: 'पुलिस या RTO जाँच पर यह स्क्रीन दिखाएँ', ta: 'போலீஸ் அல்லது RTO சோதனையில் இந்தத் திரையைக் காட்டுங்கள்' },
+  restNow: { en: 'Please stop and rest now', hi: 'कृपया अभी रुककर आराम करें', ta: 'தயவுசெய்து இப்போது நிறுத்தி ஓய்வெடுங்கள்' },
+  restSoon: { en: 'Take a 30-minute break soon', hi: 'जल्द 30 मिनट का ब्रेक लें', ta: 'விரைவில் 30 நிமிட இடைவேளை எடுங்கள்' },
+  breakIn: { en: 'Break due in', hi: 'ब्रेक बाकी', ta: 'இடைவேளை வரை' },
+  realEta: { en: 'Realistic arrival (with breaks and rest)', hi: 'असली पहुँच समय (ब्रेक और आराम सहित)', ta: 'உண்மையான வருகை (இடைவேளை, ஓய்வு சேர்த்து)' },
+  noEntry: { en: 'Trucks not allowed in the city', hi: 'शहर में ट्रक प्रवेश बंद', ta: 'நகரில் லாரி நுழைவு தடை' },
+  entryFrom: { en: 'Enter after', hi: 'इसके बाद प्रवेश करें', ta: 'இதற்குப் பின் நுழையவும்' },
+  dockSlot: { en: 'Your dock slot', hi: 'आपका डॉक स्लॉट', ta: 'உங்கள் டாக் நேரம்' },
+  dockLate: { en: 'More than 1 hour late loses waiting charges', hi: '1 घंटे से ज़्यादा देर पर रुकने का पैसा नहीं मिलेगा', ta: '1 மணி நேரத்துக்கு மேல் தாமதம் என்றால் காத்திருப்புக் கட்டணம் கிடைக்காது' },
+  restStops: { en: 'Safe places to stop nearby', hi: 'पास में रुकने की सुरक्षित जगहें', ta: 'அருகில் நிறுத்த பாதுகாப்பான இடங்கள்' },
+  stopped: { en: 'Stopped by officials', hi: 'अधिकारियों ने रोका', ta: 'அதிகாரிகள் நிறுத்தினர்' },
+  stoppedHint: { en: 'Police, RTO, GST or border check — tap so your office knows', hi: 'पुलिस, RTO, GST या बॉर्डर जाँच — दबाएँ ताकि ऑफिस को पता चले', ta: 'போலீஸ், RTO, GST அல்லது எல்லை சோதனை — அலுவலகத்துக்குத் தெரிய அழுத்துங்கள்' },
+  whoStopped: { en: 'Who stopped you?', hi: 'किसने रोका?', ta: 'யார் நிறுத்தினார்கள்?' },
+  stopOngoing: { en: 'Check in progress', hi: 'जाँच चल रही है', ta: 'சோதனை நடைபெறுகிறது' },
+  stopDone: { en: 'Check finished', hi: 'जाँच खत्म', ta: 'சோதனை முடிந்தது' },
+  howEnded: { en: 'How did it end?', hi: 'जाँच कैसे खत्म हुई?', ta: 'எப்படி முடிந்தது?' },
+  receiptNo: { en: 'Receipt / challan number', hi: 'रसीद / चालान नंबर', ta: 'ரசீது / சலான் எண்' },
+  amountPaid: { en: 'Amount paid (₹)', hi: 'भुगतान राशि (₹)', ta: 'செலுத்திய தொகை (₹)' },
 } as const;
 
 export type Key = keyof typeof S;

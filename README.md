@@ -30,11 +30,11 @@ Every account uses the password `fleetmatch123`. You can also click an account o
 
 | Portal | Account | What to try |
 |---|---|---|
-| Shipper | `priya@sundaramtextiles.in`, `meera@bharatsteel.in`, `arjun@kaveriagro.in` | Book a truck with an instant quote, track live trips, paperwork checklist per load, EXIM jobs (export, import, VGM, D&D), invoices, disputes and claims, analytics and carbon |
-| Carrier | `senthil@namakkalroadways.in` (owner), `kavitha@namakkalroadways.in` (dispatcher), `rahul@westernexpress.in`, `arun@aruntransport.in` | Load board with net-payout cards, quote lock, dispatch workbench, Red Legal Hold, fleet and document health, backhaul, FASTag & tolls, compliance & e-challans |
+| Shipper | `priya@sundaramtextiles.in`, `meera@bharatsteel.in`, `arjun@kaveriagro.in` | Book a truck with an instant quote, track live trips, paperwork checklist per load, EXIM jobs (export, import, VGM, D&D), dock calendar with bookable slots, dock wait and detention claims, invoices, disputes and claims, analytics and carbon |
+| Carrier | `senthil@namakkalroadways.in` (owner), `kavitha@namakkalroadways.in` (dispatcher), `rahul@westernexpress.in`, `arun@aruntransport.in` | Load board with net-payout cards, quote lock, dispatch workbench, Red Legal Hold, fleet and document health, backhaul, FASTag & tolls, compliance & e-challans, truck economics (P&L per truck, profit badge on every load, diesel checks), driver safety and road stops, tyre register (cost per 1,000 km by brand), honest ETA with legal breaks and city no-entry windows, dock slot booking, detention claims |
 | Service partner | `partner@dhabacollective.in`, `partner@safehalt.in`, `partner@truload.in`, `partner@portlink.in` (customs broker) | Order queue, completion with the customer's code, listings and capacity; PortLink works its clients' EXIM jobs |
-| Platform ops | `ops@fleetmatch.in`, `finance@fleetmatch.in`, `risk@fleetmatch.in` | Control tower, compliance desk, risk centre, reconciliation, digital twin, continuity drills, audit chain |
-| Driver app | open http://localhost:5173/driver · phone `+91 90000 00001` | The OTP appears on screen in development. Consent screen, signed milestones, SOS, help nearby, money, family connect, English/Hindi/Tamil |
+| Platform ops | `ops@fleetmatch.in`, `finance@fleetmatch.in`, `risk@fleetmatch.in` | Control tower, compliance desk, risk centre, reconciliation, digital twin, city truck no-entry register, continuity drills, audit chain |
+| Driver app | open http://localhost:5173/driver · phone `+91 90000 00001` | The OTP appears on screen in development. Consent screen, signed milestones, break timer and rest alerts, realistic arrival time, city no-entry warning and dock slot, "Stopped by officials" (with the GST MOV guide), SOS, help nearby, money, family connect, English/Hindi/Tamil |
 
 Consignee proof-of-delivery links (`/c/p/<token>`) and the dock PIN are sent to the shipper when a truck arrives at the dock. You can find them in the shipper's notifications.
 

@@ -12,6 +12,10 @@ if (S.cfg.seedDemo) {
   if (r.seeded) app.log.info(r, 'demo data seeded');
   const { seedPaperwork } = await import('./sim/seed-paperwork.ts');
   await seedPaperwork().catch((e) => app.log.error({ err: e }, 'paperwork seed failed'));
+  const { seedInsights } = await import('./sim/seed-insights.ts');
+  await seedInsights().catch((e) => app.log.error({ err: e }, 'insights seed failed'));
+  const { seedGroundOps } = await import('./sim/seed-groundops.ts');
+  await seedGroundOps().catch((e) => app.log.error({ err: e }, 'ground-ops seed failed'));
 }
 
 await app.listen({ port: S.cfg.port, host: S.cfg.host });

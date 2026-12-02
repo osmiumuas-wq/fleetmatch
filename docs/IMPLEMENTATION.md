@@ -68,6 +68,31 @@ A modular monolith (DEC-001). `apps/api` is a single Fastify 5 process on Node 2
 
 Thresholds such as the ODC envelope, Delhi ECC amounts and toll plaza rates are indicative demo data held in one place (`PAPERWORK_RULES`, `TOLL_PLAZAS`). Confirm them against the current notifications before go-live.
 
+## Ground-level economics and safety
+
+These features target the problems owner-operators and shippers actually lose money on: running empty, waiting at docks, diesel, road stops and driver fatigue.
+
+| Capability | In this build | Where |
+|---|---|---|
+| Truck P&L | Profit per truck and per trip from real payouts and approved amendments, FASTag debits, fuel logs, expenses, driver pay and fines. Diesel, tolls, tyres, maintenance and a share of fixed costs (EMI, insurance, permit, salary) come from each truck's cost profile. Empty running is inferred between back-to-back FleetMatch trips (gaps over 3 days are treated as off-platform work). Idle trucks show their fixed-cost drag. | `packages/shared/src/economics.ts`, `modules/insights.ts`, `pages/carrier/Economics.tsx` |
+| Load profitability | Every load-board card shows profit or loss for the truck that would run it, including the empty run to pickup, the margin, and the break-even rate per km. The cost breakdown expands on tap. | `routes/freight-routes.ts`, `pages/carrier/LoadBoard.tsx` |
+| Dock detention | Arrival and release at each stop are timed from dock events. Waits beyond the free time (6 hours by default, per-shipper setting) become a claim at a day rate by truck size. The shipper accepts or disputes with a reason; the carrier can waive. An accepted claim posts approved amendments on both commercial legs. Unpaid invoices are reissued; settled trips get debit notes. Shippers can opt in to auto-accept. | `modules/insights.ts`, `pages/common/Detention.tsx` |
+| Facility wait scores | Median and average wait, share of visits over free time, and detention paid, per shipper dock over 180 days. Carriers see slow docks on load cards before they bid. | `facilityScores()` |
+| Diesel | State diesel prices (ops-maintained), a refuel planner per trip that picks the cheapest state on the way within tank size, and a mileage check that flags trucks 15% or more below their expected km/L as possible pilferage or leaks. | `refuelPlan()`, `fuelAnomalies()`, ops Intelligence "Diesel prices" |
+| Road stops | Drivers tap "Stopped by officials" (police, RTO, GST squad, border, forest, weighbridge). A GST stop shows the MOV-01/MOV-02 steps and alerts the consignor and ops. The outcome is recorded; a fine needs a receipt number. Goods or vehicle detention raises a critical exception. Stops of 30 minutes or more become penalty-exempt halts. Pooled hotspots show average delay and the share of unofficial demands. | `startCheckpoint()`, `endCheckpoint()`, `pages/carrier/Safety.tsx`, driver app |
+| Driver fatigue | Driving time from GPS pings checked against the Motor Transport Workers Act limits (5 h continuous, 8 h a day, 48 h a week) and night hours. The driver app shows time to the next break, and a rest alert with verified parking nearby. The fleet sees a risk board; trips with an overdue rest raise an exception every 10 minutes. | `fatigueAssessment()`, `fatigueWatch()` |
+
+Detention rates, free time and the fatigue scoring weights are defaults in `DETENTION_DEFAULTS` and `FATIGUE_RULES`. Diesel prices are indicative and dated; ops keep them current.
+
+## Ground operations: city entry, honest ETA, docks and tyres
+
+| Capability | In this build | Where |
+|---|---|---|
+| City no-entry windows | A register of city truck bans by GVW, hours (windows may cross midnight), weekdays, exempt goods, scope and source. Each rule is In force, Indicative or Proposed; proposed rules are shown but never used for routing. The seeded rules (Hyderabad, Delhi, Chennai, Bengaluru, Mumbai) are **indicative** from news reports and police notices and must be verified before go-live. Load-board cards warn when pickup or delivery falls inside a window, with the earliest entry time and the wait. Ops edit the register in Intelligence → City no-entry. | `entryCheck()` in `packages/shared/src/groundops.ts`, `intel.city_restrictions`, `pages/ops/Intelligence.tsx` |
+| Honest ETA | A plan a driver can legally keep: 30-minute break after 5 h at the wheel, an overnight rest after 8 h a day for one driver (a two-driver crew swaps and drives up to 16 h), then a wait if the destination city is closed to trucks. Shown on the trip page against the naive distance ÷ speed time and the promised time; recomputed from the truck's last position while in transit. The driver app shows the realistic arrival and the entry warning. | `honestPlan()`, `GET /api/v1/trips/:id/plan`, `components/routeplan.tsx` |
+| Dock appointments | Shippers publish docks (hours, slot length, bays, loading/unloading). The carrier (dispatcher) or shipper books a slot per stop from the trip page; a full slot is refused, the other party is notified, and the driver sees the slot. Detention now starts at the booked slot, not when an early truck arrives; a truck more than an hour past its slot forfeits detention for that stop and the appointment is marked missed. | `freight.docks`, `freight.dock_appointments`, `scanDetention()`, `pages/shipper/Docks.tsx` |
+| Tyre register | Every tyre by serial: fitted position on an axle layout, tread, km run, rotations, retreads (max 2) and scrap. Alerts for tread at or below the 1.6 mm legal minimum, replace at 3 mm, rotation every 10,000 km and inspection every 30 days. Brand comparison by cost per 1,000 km including retreads. Tyres are private to the fleet. | `TYRE_RULES`, `fleet.tyres`, `fleet.tyre_events`, `pages/carrier/Tyres.tsx` |
+
 ## What is mocked or not built yet
 
 Payments, registries (VAHAN, SARATHI, ULIP), GSP/e-way bill, SMS/WhatsApp, routing, storage, FASTag issuers, ICEGATE, LDB and Parivahan e-challan run through deterministic mock adapters behind ports (see the README). Swapping in a real provider means implementing one interface.

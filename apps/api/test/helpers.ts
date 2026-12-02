@@ -46,6 +46,7 @@ export function client(token?: string) {
     post: <T = any>(url: string, payload?: unknown, headers?: Record<string, string>) => call<T>('POST', url, payload ?? {}, headers),
     patch: <T = any>(url: string, payload?: unknown) => call<T>('PATCH', url, payload ?? {}),
     put: <T = any>(url: string, payload?: unknown) => call<T>('PUT', url, payload ?? {}),
+    del: <T = any>(url: string) => call<T>('DELETE', url),
     raw: call,
   };
 }

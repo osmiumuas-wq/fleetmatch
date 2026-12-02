@@ -519,6 +519,21 @@ export async function openDispute(sql: Sql, actor: Actor, tripId: string, b: { t
   return { id: row.id, ref: row.ref };
 }
 
+// Differential credit (signed < 0) or debit (signed > 0) notes against a settled trip's latest invoices on both legs.
+export async function issueDifferentialNotes(sql: Sql, t: { id: string; shipment_id: string }, signed: number, description: string) {
+  const amount = Math.abs(signed);
+  for (const kindInv of ['FREIGHT', 'CARRIER_BILL'] as const) {
+    const orig = await sql.maybe<{ id: string; issuer_org_id: string; recipient_org_id: string; gst_regime: string; gst_rate_bps: number }>(`SELECT * FROM ledger.invoices WHERE trip_id = $1 AND kind = $2 AND status <> 'CANCELLED' ORDER BY created_at DESC LIMIT 1`, [t.id, kindInv]);
+    if (!orig) continue;
+    const gst = orig.gst_regime === 'GTA_5_RCM' ? 0 : Math.round((amount * orig.gst_rate_bps) / 10000);
+    await sql.query(
+      `INSERT INTO ledger.invoices (number, kind, issuer_org_id, recipient_org_id, trip_id, shipment_id, parent_invoice_id, taxable_minor, gst_regime, gst_rate_bps, igst_minor, total_minor, tax_snapshot_code, lines)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+      [await nextNumber(sql, signed < 0 ? 'CN' : 'DN'), signed < 0 ? 'CREDIT_NOTE' : 'DEBIT_NOTE', orig.issuer_org_id, orig.recipient_org_id, t.id, t.shipment_id, orig.id, amount, orig.gst_regime, orig.gst_rate_bps, gst, amount + gst, TAX_RULES.code, JSON.stringify([{ description, amountMinor: amount }])],
+    );
+  }
+}
+
 export async function resolveDispute(sql: Sql, actor: Actor, disputeId: string, b: { outcome: 'IN_FAVOUR_RAISER' | 'IN_FAVOUR_RESPONDENT' | 'SPLIT' | 'REJECTED'; amountMinor?: number; note: string }) {
   const d = await sql.maybe<{ id: string; ref: string; trip_id: string; type: string; raised_by_org_id: string; against_org_id: string; claimed_minor: number; status: string }>(`SELECT * FROM risk.disputes WHERE id = $1 FOR UPDATE`, [disputeId]);
   if (!d) throw notFound('Dispute');
@@ -540,16 +555,7 @@ export async function resolveDispute(sql: Sql, actor: Actor, disputeId: string, 
       await sql.query(`UPDATE ledger.invoices SET status = 'CANCELLED' WHERE trip_id = $1 AND kind IN ('FREIGHT','CARRIER_BILL') AND status <> 'PAID'`, [t.id]);
     } else {
       // Already settled: issue differential credit/debit notes against the paid originals (never edit them).
-      for (const kindInv of ['FREIGHT', 'CARRIER_BILL'] as const) {
-        const orig = await sql.maybe<{ id: string; issuer_org_id: string; recipient_org_id: string; gst_regime: string; gst_rate_bps: number }>(`SELECT * FROM ledger.invoices WHERE trip_id = $1 AND kind = $2 AND status <> 'CANCELLED' ORDER BY created_at DESC LIMIT 1`, [t.id, kindInv]);
-        if (!orig) continue;
-        const gst = orig.gst_regime === 'GTA_5_RCM' ? 0 : Math.round((amount * orig.gst_rate_bps) / 10000);
-        await sql.query(
-          `INSERT INTO ledger.invoices (number, kind, issuer_org_id, recipient_org_id, trip_id, shipment_id, parent_invoice_id, taxable_minor, gst_regime, gst_rate_bps, igst_minor, total_minor, tax_snapshot_code, lines)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
-          [await nextNumber(sql, signed < 0 ? 'CN' : 'DN'), signed < 0 ? 'CREDIT_NOTE' : 'DEBIT_NOTE', orig.issuer_org_id, orig.recipient_org_id, t.id, t.shipment_id, orig.id, amount, orig.gst_regime, orig.gst_rate_bps, gst, amount + gst, TAX_RULES.code, JSON.stringify([{ description: `Dispute ${d.ref} (${d.type}) resolution`, amountMinor: amount }])],
-        );
-      }
+      await issueDifferentialNotes(sql, t, signed, `Dispute ${d.ref} (${d.type}) resolution`);
       // Post-settlement shipper credit is funded from unswept platform commission (goodwill), recovered from the carrier later.
       if (shipperRaised) {
         const available = await balance(sql, ACC.paCommission);
@@ -608,7 +614,8 @@ export async function runReconciliation(trigger: 'SCHEDULED' | 'MANUAL' = 'SCHED
     const billing = await sql.one<{ n: number }>(
       `SELECT count(*)::int AS n FROM ledger.invoices i JOIN freight.envelopes e ON e.id = i.envelope_id
         WHERE i.kind IN ('FREIGHT','CARRIER_BILL') AND i.status <> 'CANCELLED'
-          AND i.taxable_minor <> greatest(0, e.amount_minor + coalesce((SELECT sum(a.amount_minor) FROM freight.envelope_amendments a WHERE a.envelope_id = e.id AND a.status = 'APPROVED'), 0))`,
+          AND i.taxable_minor + coalesce((SELECT sum(CASE WHEN n.kind = 'DEBIT_NOTE' THEN n.taxable_minor ELSE -n.taxable_minor END) FROM ledger.invoices n WHERE n.parent_invoice_id = i.id AND n.kind IN ('DEBIT_NOTE','CREDIT_NOTE') AND n.status <> 'CANCELLED'), 0)
+              <> greatest(0, e.amount_minor + coalesce((SELECT sum(a.amount_minor) FROM freight.envelope_amendments a WHERE a.envelope_id = e.id AND a.status = 'APPROVED'), 0))`,
     );
     const custody = await sql.one<{ n: number }>(
       `SELECT count(*)::int AS n FROM exec.trips t LEFT JOIN ledger.audits a ON a.trip_id = t.id

@@ -13,6 +13,7 @@ import { raiseException } from './modules/exec.ts';
 import { scanTollCrossings, settleTollDisputes, syncTagStatuses } from './modules/tolls.ts';
 import { eximWatch } from './modules/exim.ts';
 import { syncChallans } from './modules/paperwork.ts';
+import { fatigueWatch, scanDetention } from './modules/insights.ts';
 
 async function podAging() {
   // E3 (paper LR) deliveries with no consignee response for 72 h get a documented audit override.
@@ -55,6 +56,8 @@ export function backgroundLoops(): Array<{ everyMs: number; fn: () => Promise<un
   schedule('tolls.disputes', 6 * 3_600_000, async () => void (await settleTollDisputes()));
   schedule('exim.watch', 15 * 60_000, async () => void (await eximWatch()));
   schedule('challans.sync', 12 * 3_600_000, async () => void (await syncChallans()));
+  schedule('detention.scan', 10 * 60_000, async () => void (await scanDetention()));
+  schedule('fatigue.watch', 10 * 60_000, async () => void (await fatigueWatch()));
   const loops: Array<{ everyMs: number; fn: () => Promise<unknown> }> = [{ everyMs: 2000, fn: () => drainOutbox() }];
   if (S.cfg.simulator) loops.push({ everyMs: 15_000, fn: async () => (await import('./sim/simulator.ts')).tick() });
   return loops;
