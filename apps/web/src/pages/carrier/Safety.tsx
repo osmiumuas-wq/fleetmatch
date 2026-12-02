@@ -33,7 +33,7 @@ export default function Safety() {
         <Stat label="Fines with receipt" value={money(s.fines_minor ?? 0, { compact: true })} hint={`${s.unofficial ?? 0} unofficial demand(s) reported`} icon={<Siren size={16} />} tone={s.unofficial ? 'warn' : 'neutral'} />
       </Grid>
       <div className="mt-4">
-        <Tabs value={tab} onChange={setTab} tabs={[{ value: 'fatigue', label: 'Fatigue board', count: f.length }, { value: 'stops', label: 'Road stops', count: (cps.data?.stops ?? []).length }, { value: 'hotspots', label: 'Hotspots' }, { value: 'gst', label: 'GST interception guide' }]} />
+        <Tabs value={tab} onChange={setTab} tabs={[{ value: 'fatigue', label: 'Fatigue board', count: f.length }, { value: 'scores', label: 'Driver scorecards' }, { value: 'stops', label: 'Road stops', count: (cps.data?.stops ?? []).length }, { value: 'hotspots', label: 'Hotspots' }, { value: 'gst', label: 'GST interception guide' }]} />
         {tab === 'fatigue' && (
           <Card padded={false} subtitle="Riskiest first. Score combines continuous driving, the last 24 h, night hours (00:00–05:00) and the week.">
             <Table rows={f} empty={<Empty icon={<BedDouble />} title="No drivers on active trips" />} columns={[
@@ -74,6 +74,7 @@ export default function Safety() {
             )}
           </Card>
         )}
+        {tab === 'scores' && <Scorecards />}
         {tab === 'gst' && (
           <Card title="If a GST mobile squad stops the truck" subtitle="Section 129 of the CGST Act and Circular 41/15/2018 — what drivers should expect and ask for.">
             <ol className="list-decimal space-y-2 pl-5 text-sm">{(guide.data?.steps ?? []).map((s) => <li key={s}>{s}</li>)}</ol>
@@ -82,5 +83,28 @@ export default function Safety() {
         )}
       </div>
     </Page>
+  );
+}
+
+const GRADE_TONE: Record<string, 'good' | 'brand' | 'warn' | 'bad'> = { A: 'good', B: 'brand', C: 'warn', D: 'bad' };
+function Scorecards() {
+  const [days, setDays] = useState(30);
+  const q = useQuery({ queryKey: ['scorecards', days], queryFn: () => api.get<Any[]>(`/api/v1/fleet/scorecards?days=${days}`) });
+  return (
+    <Card padded={false} title="Driver scorecards" subtitle="Speeding over 80 km/h (goods-vehicle limit on highways), sudden stops, rest breaks, on-time delivery, clean PODs, daily truck checks and conduct. Use it to reward good drivers, not only to warn." action={<div className="flex gap-1">{[30, 90].map((d) => <button key={d} onClick={() => setDays(d)} className={`rounded-md px-2 py-1 text-xs ${days === d ? 'bg-ink text-white' : 'text-ink-3 hover:bg-slate-100'}`}>{d} days</button>)}</div>}>
+      {q.isLoading ? <Loading /> : (
+        <Table rows={q.data ?? []} empty={<Empty title="No driving recorded yet" />} columns={[
+          { key: 'r', header: '#', render: (d) => <span className="tabular text-ink-3">{d.rank}</span> },
+          { key: 'n', header: 'Driver', render: (d) => <span className="font-medium">{d.name}</span> },
+          { key: 's', header: 'Score', render: (d) => <div className="flex w-36 items-center gap-2"><span className="w-7 font-semibold tabular">{d.score}</span><Progress value={d.score} tone={d.score >= 85 ? 'good' : d.score >= 70 ? 'brand' : d.score >= 55 ? 'warn' : 'bad'} /><Badge tone={GRADE_TONE[d.grade]}>{d.grade}</Badge></div> },
+          { key: 'k', header: 'Km', align: 'right', render: (d) => d.input.kmDriven.toLocaleString('en-IN') },
+          { key: 'o', header: 'Over-speed', align: 'right', render: (d) => d.input.overspeedEvents },
+          { key: 'h', header: 'Sudden stops', align: 'right', render: (d) => d.input.hardStops },
+          { key: 't', header: 'On time', align: 'right', render: (d) => (d.input.trips ? `${d.input.onTimeTrips}/${d.input.trips}` : '—') },
+          { key: 'i', header: 'Truck checks', align: 'right', render: (d) => `${d.input.inspectionsDone}/${Math.max(1, d.input.inspectionDays)}` },
+          { key: 'tip', header: 'Coaching', render: (d) => <span className="text-xs text-ink-2">{d.tips[0] ?? 'Keep it up'}</span> },
+        ]} />
+      )}
+    </Card>
   );
 }

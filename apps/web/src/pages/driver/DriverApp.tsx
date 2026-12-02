@@ -4,14 +4,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BadgeCheck, Briefcase, Camera, CheckCircle2, CloudOff, Home, IndianRupee, Languages, LifeBuoy, LogOut, MapPin, Minus, Moon, Octagon, Phone, Plus, RefreshCw, ShieldAlert, Siren, ThumbsDown, ThumbsUp, Trash2, User, Users, Utensils } from 'lucide-react';
+import { BadgeCheck, Briefcase, Camera, CheckCircle2, CloudOff, Home, IndianRupee, Languages, LifeBuoy, LogOut, MapPin, Minus, Moon, Octagon, Phone, Plus, RefreshCw, ShieldAlert, Siren, Snowflake, ThumbsDown, ThumbsUp, Trash2, User, Users, Utensils } from 'lucide-react';
 import { HALT_REASONS, offlineDeliveryCode } from '@fleetmatch/shared';
 import { api, ApiError, errorMessage } from '../../lib/api';
 import { useAuth, type Me } from '../../lib/auth';
 import { appendEvidence, dismissQuarantined, ensureDeviceKey, outbox, photoQuality, randomNonce, syncOutbox, type OutboxEntry, type TripChainInfo } from '../../lib/driver-chain';
 import { ago, dateTime, km, money, titleCase } from '../../lib/format';
-import { Badge, Button, Empty, Field, Input, Loading, Modal, Select, cx, useToast } from '../../components/ui';
+import { Badge, Button, Empty, Field, Input, Loading, Modal, Select, cx, switchView, useToast } from '../../components/ui';
 import { HALT_LABEL, t as tr, type Key, type Lang } from './i18n';
+import { DailyCheck, FoodTab, MyScore } from './Food';
+import { VoiceButton } from './Voice';
 
 type Any = Record<string, any>;
 const MOVING_KMH = 15;
@@ -113,7 +115,7 @@ function OtpLogin({ lang, setLang, me }: { lang: Lang; setLang: (l: Lang) => voi
 }
 
 // ---------------------------------------------------------------- shell
-type Tab = 'trip' | 'help' | 'money' | 'me';
+type Tab = 'trip' | 'food' | 'help' | 'money' | 'me';
 
 function DriverShell({ me, lang, setLang }: { me: Me; lang: Lang; setLang: (l: Lang) => void }) {
   const L = useCallback((k: Key) => tr(lang, k), [lang]);
@@ -186,13 +188,17 @@ function DriverShell({ me, lang, setLang }: { me: Me; lang: Lang; setLang: (l: L
     <div className="mx-auto flex h-full max-w-md flex-col bg-canvas">
       <header className="flex items-center justify-between gap-2 bg-navy px-4 py-3 text-white">
         <div className="min-w-0"><div className="truncate text-base font-semibold">{me.user.name}</div><div className="truncate text-xs text-slate-400">{me.org.name}</div></div>
+        <div className="flex shrink-0 items-center gap-2">
+        <VoiceButton lang={lang} ctx={{ tripId: active?.id ?? null, lat: geo.lat, lon: geo.lon }} onResult={(r) => { if (r.sos) setSos(true); if (r.tab && !r.sos) switchView(() => setTab(r.tab!)); }} />
         <button onClick={() => void sync(true)} className={cx('flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs', !online ? 'bg-amber-500/20 text-amber-200' : pending ? 'bg-sky-500/20 text-sky-200' : 'bg-green-500/20 text-green-200')} aria-label="Sync now">
           {!online ? <CloudOff size={14} /> : pending ? <RefreshCw size={14} /> : <CheckCircle2 size={14} />}
-          {!online ? L('offline') : pending ? `${pending} ${L('pending')}` : L('synced')}
+          <span className={!online || pending ? undefined : 'sr-only'}>{!online ? L('offline') : pending ? `${pending} ${L('pending')}` : L('synced')}</span>
         </button>
+        </div>
       </header>
-      <main className="scroll-thin relative min-h-0 flex-1 overflow-y-auto px-4 pb-28 pt-4">
+      <main key={tab} className="fm-page scroll-thin relative min-h-0 flex-1 overflow-y-auto px-4 pb-28 pt-4">
         {tab === 'trip' && <TripTab L={L} lang={lang} home={home.data} loading={home.isLoading} chain={chain} record={record} box={box} refreshBox={refreshBox} />}
+        {tab === 'food' && <FoodTab L={L} lang={lang} geo={geo} />}
         {tab === 'help' && <HelpTab L={L} home={home.data} geo={geo} tripId={active?.id ?? null} />}
         {tab === 'money' && <MoneyTab L={L} tripId={active?.id ?? null} />}
         {tab === 'me' && <MeTab L={L} lang={lang} setLang={setLang} home={home.data} />}
@@ -207,9 +213,9 @@ function DriverShell({ me, lang, setLang }: { me: Me; lang: Lang; setLang: (l: L
       <button onClick={() => setSos(true)} className="fixed bottom-20 right-4 z-30 grid h-16 w-16 place-items-center rounded-full bg-critical text-white shadow-xl ring-4 ring-red-200 sm:right-[calc(50%-14rem+1rem)]" aria-label="SOS emergency">
         <span className="text-base font-bold">{L('sos')}</span>
       </button>
-      <nav className="fixed inset-x-0 bottom-0 z-20 mx-auto grid max-w-md grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)]">
-        {([['trip', Home, 'trip'], ['help', LifeBuoy, 'help'], ['money', IndianRupee, 'money'], ['me', User, 'me']] as Array<[Tab, typeof Home, Key]>).map(([k, I, label]) => (
-          <button key={k} onClick={() => setTab(k)} className={cx('flex flex-col items-center gap-0.5 py-2.5 text-xs', tab === k ? 'font-semibold text-ink' : 'text-ink-3')} aria-current={tab === k ? 'page' : undefined}>
+      <nav className="fixed inset-x-0 bottom-0 z-20 mx-auto grid max-w-md grid-cols-5 border-t border-line bg-white pb-[env(safe-area-inset-bottom)]">
+        {([['trip', Home, 'trip'], ['food', Utensils, 'food'], ['help', LifeBuoy, 'help'], ['money', IndianRupee, 'money'], ['me', User, 'me']] as Array<[Tab, typeof Home, Key]>).map(([k, I, label]) => (
+          <button key={k} onClick={() => switchView(() => setTab(k))} className={cx('flex flex-col items-center gap-0.5 py-2.5 text-xs transition-colors active:scale-95', tab === k ? 'font-semibold text-ink' : 'text-ink-3')} aria-current={tab === k ? 'page' : undefined}>
             <I size={22} aria-hidden />{L(label)}
           </button>
         ))}
@@ -341,7 +347,9 @@ function TripTab({ L, lang, home, loading, chain, record, box, refreshBox }: { L
         {trip.etaAt && <div className="mt-2 text-sm">ETA <strong>{dateTime(trip.etaAt)}</strong></div>}
         <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-sky-600" style={{ width: `${Math.max(2, Number(trip.progressPct ?? 0))}%` }} /></div>
       </section>
+      <DailyCheck L={L} lang={lang} />
       <FatigueBanner L={L} />
+      {Array.isArray(load.tempRange) && <ReeferCard L={L} tripId={trip.id} range={load.tempRange} />}
       <RoutePlanCard L={L} tripId={trip.id} state={state} />
       <PapersButton L={L} />
       <CheckpointButton L={L} lang={lang} />
@@ -473,6 +481,43 @@ function RoutePlanCard({ L, tripId, state }: { L: (k: Key) => string; tripId: st
       {p && <div className="flex items-center justify-between gap-2"><span className="text-ink-3">{L('realEta')}</span><strong className={p.lateByMin ? 'text-critical' : ''}>{dateTime(p.arriveAt)}</strong></div>}
       {entry?.blocked && <div className="flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-amber-900" role="status"><Octagon size={20} className="shrink-0" aria-hidden /><div><div className="font-semibold">{L('noEntry')}: {entry.city} {entry.window}</div><div>{L('entryFrom')} <strong>{entry.opensAt}</strong></div></div></div>}
       {a && a.status === 'BOOKED' && <div className="rounded-xl bg-sky-50 p-3 text-sky-900"><div className="flex justify-between gap-2"><span className="font-semibold">{L('dockSlot')}</span><strong>{dateTime(a.slot_start)}–{hm(a.slot_end)}</strong></div><div className="mt-1 text-xs">{slot.data?.dock?.name} · {L('dockLate')}</div></div>}
+    </section>
+  );
+}
+
+function ReeferCard({ L, tripId, range }: { L: (k: Key) => string; tripId: string; range: [number | null, number | null] }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [val, setVal] = useState('');
+  const [busy, setBusy] = useState(false);
+  const q = useQuery({ queryKey: ['cold-chain', tripId], queryFn: () => api.get<Any>(`/api/v1/trips/${tripId}/cold-chain`), refetchInterval: 60_000 });
+  const [minC, maxC] = range;
+  const last = q.data?.last as Any | null | undefined;
+  const bad = last && ((maxC !== null && last.tempC > maxC) || (minC !== null && last.tempC < minC));
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api.post(`/api/v1/trips/${tripId}/temperature`, { readings: [{ recordedAt: new Date().toISOString(), tempC: Number(val) }] });
+      setVal('');
+      toast.success('✓');
+      void qc.invalidateQueries({ queryKey: ['cold-chain', tripId] });
+    } catch (e) { toast.error(e); } finally { setBusy(false); }
+  };
+  return (
+    <section className={cx('rounded-2xl border p-4', bad ? 'border-red-300 bg-red-50' : 'border-line bg-white')} role={bad ? 'alert' : undefined}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="flex items-center gap-2 text-base font-semibold"><Snowflake size={20} className="text-brand" aria-hidden />{L('reefer')}</span>
+        <span className="text-xs text-ink-3">{L('reeferRange')} {minC ?? '—'}° – {maxC ?? '—'}°C</span>
+      </div>
+      <div className="mt-2 flex items-baseline gap-3">
+        <span className={cx('tabular text-3xl font-bold', bad ? 'text-critical' : 'text-ink')}>{last ? `${last.tempC}°C` : '—'}</span>
+        <span className={cx('text-sm font-medium', bad ? 'text-critical' : last ? 'text-good' : 'text-ink-3')}>{!last ? L('reeferNone') : bad ? L('reeferBad') : L('reeferOk')}</span>
+      </div>
+      {last && <div className="text-xs text-ink-3">{ago(last.at)}</div>}
+      <div className="mt-3 flex gap-2">
+        <Input className="h-12 flex-1 text-lg" inputMode="decimal" placeholder={L('reeferLog')} aria-label={L('reeferLog')} value={val} onChange={(e) => setVal(e.target.value.replace(/[^0-9.-]/g, ''))} />
+        <Button size="lg" loading={busy} disabled={val.trim() === '' || Number.isNaN(Number(val)) || Number(val) < -40 || Number(val) > 70} onClick={() => void save()}>OK</Button>
+      </div>
     </section>
   );
 }
@@ -869,6 +914,7 @@ function MeTab({ L, lang, setLang, home }: { L: (k: Key) => string; lang: Lang; 
           <Badge tone={d.device_registered ? 'good' : 'warn'}>{d.device_registered ? 'Phone key registered' : 'Phone key pending'}</Badge>
         </div>
       </section>
+      <MyScore L={L} />
       <section className="rounded-2xl border border-line bg-white p-4">
         <div className="mb-2 flex items-center gap-2 text-sm font-semibold"><Languages size={16} /> {L('language')}</div>
         <LangSwitch lang={lang} setLang={setLang} />

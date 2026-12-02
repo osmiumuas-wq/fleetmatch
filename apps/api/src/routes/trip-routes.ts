@@ -54,7 +54,7 @@ export async function tripView(actor: Actor, id: string) {
     const clearance = await sql.maybe(`SELECT status, checks, reasons, provisional_expires_at, provisional_note, cleared_at FROM compliance.clearances WHERE trip_id = $1`, [t.id]);
     const ewb = await sql.maybe(`SELECT ewb_number, status, vehicle_no, valid_until, last_error_code FROM compliance.eway_bills WHERE trip_id = $1`, [t.id]);
     const audit3 = await sql.maybe(`SELECT rate_ok, proof_ok, invoice_ok, result, details, audited_at FROM ledger.audits WHERE trip_id = $1`, [t.id]);
-    const ship = await sql.one<{ ref: string; consignee: Record<string, unknown>; deliver_by: Date; pickup_from: Date; pickup_to: Date; settlement_track: string; kind: string; parent_shipment_id: string | null }>(`SELECT ref, consignee, deliver_by, pickup_from, pickup_to, settlement_track, kind, parent_shipment_id FROM freight.shipments WHERE id = $1`, [t.shipment_id]);
+    const ship = await sql.one<{ ref: string; consignee: Record<string, unknown>; deliver_by: Date; pickup_from: Date; pickup_to: Date; settlement_track: string; kind: string; parent_shipment_id: string | null; temp_min_c: string | null; temp_max_c: string | null }>(`SELECT ref, consignee, deliver_by, pickup_from, pickup_to, settlement_track, kind, parent_shipment_id, temp_min_c, temp_max_c FROM freight.shipments WHERE id = $1`, [t.shipment_id]);
     const podToken = await sql.maybe(`SELECT pin_attempts, locked_at, consumed_at, expires_at FROM exec.share_tokens WHERE trip_id = $1 AND kind = 'POD' AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1`, [t.id]);
     const ratings = await sql.query(`SELECT ratee_type, stars, tags, comment, rater_org_id FROM trust.ratings WHERE context_type = 'TRIP' AND context_id = $1`, [t.id]);
     return { vehicle, driver, orgs, positions: positions.reverse(), clearance, ewb, audit3, ship, podToken, ratings };
@@ -74,7 +74,7 @@ export async function tripView(actor: Actor, id: string) {
   return {
     trip: { ...t, load: t.load },
     role: base.role,
-    shipment: { id: t.shipment_id, ref: extra.ship.ref, kind: extra.ship.kind, parentShipmentId: extra.ship.parent_shipment_id, deliverBy: extra.ship.deliver_by, pickupFrom: extra.ship.pickup_from, pickupTo: extra.ship.pickup_to, settlementTrack: extra.ship.settlement_track, consignee: base.role === 'DRIVER' ? { name: consignee.name } : consignee },
+    shipment: { id: t.shipment_id, ref: extra.ship.ref, kind: extra.ship.kind, parentShipmentId: extra.ship.parent_shipment_id, deliverBy: extra.ship.deliver_by, pickupFrom: extra.ship.pickup_from, pickupTo: extra.ship.pickup_to, settlementTrack: extra.ship.settlement_track, tempMinC: extra.ship.temp_min_c === null ? null : Number(extra.ship.temp_min_c), tempMaxC: extra.ship.temp_max_c === null ? null : Number(extra.ship.temp_max_c), consignee: base.role === 'DRIVER' ? { name: consignee.name } : consignee },
     vehicle: extra.vehicle,
     driver: extra.driver,
     shipper: extra.orgs.find((o) => o.id === t.shipper_org_id),

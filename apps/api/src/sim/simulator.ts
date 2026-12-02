@@ -5,6 +5,7 @@ import { PLACES, placeByCode, vehicleClass, VEHICLE_CLASSES, haversineKm, type L
 import { S } from '../platform/services.ts';
 import { buildActor } from '../platform/actor.ts';
 import { ingestTelemetry, type TripRow } from '../modules/exec.ts';
+import { ingestTemperatures } from '../modules/coldchain.ts';
 import { proxyMilestone } from '../modules/pod.ts';
 import { createShipments } from '../modules/freight.ts';
 
@@ -45,6 +46,15 @@ export async function tick(): Promise<void> {
     await S.db.system(async (sql) => {
       const fresh = await sql.one<TripRow>(`SELECT * FROM exec.trips WHERE id = $1 FOR UPDATE`, [t.id]);
       await ingestTelemetry(sql, fresh, fresh.vehicle_id, fresh.carrier_org_id, [{ lat: pos.lat + (Math.random() - 0.5) * 0.002, lon: pos.lon + (Math.random() - 0.5) * 0.002, recordedAt: new Date().toISOString(), speedKmh: cls.avgSpeedKmh + Math.round((Math.random() - 0.5) * 16), heading: 0 }], 'SIM');
+      // Reefer loads: a simulated temperature probe near the middle of the set range, with the odd door-opening spike.
+      const range = await sql.maybe<{ temp_min_c: string | null; temp_max_c: string | null }>(`SELECT temp_min_c, temp_max_c FROM freight.shipments WHERE id = $1 AND (temp_min_c IS NOT NULL OR temp_max_c IS NOT NULL)`, [fresh.shipment_id]);
+      if (range) {
+        const lo = Number(range.temp_min_c ?? Number(range.temp_max_c) - 6);
+        const hi = Number(range.temp_max_c ?? lo + 6);
+        const spike = Math.random() < 0.03;
+        const tempC = spike ? hi + 2 + Math.random() * 3 : (lo + hi) / 2 + (Math.random() - 0.5) * (hi - lo) * 0.5;
+        await ingestTemperatures(sql, platformActor, fresh.id, [{ recordedAt: new Date().toISOString(), tempC, setpointC: (lo + hi) / 2, doorOpen: spike }], 'SIM').catch(() => undefined);
+      }
       if (haversineKm(pos, { lat: t.dest_lat, lon: t.dest_lon }) < 3 || nextFraction >= 0.999) {
         await proxyMilestone(sql, platformActor, t.id, { event: 'ARRIVED_DELIVERY', note: 'Geofence arrival (simulated GPS device)' });
         paths.delete(t.id);

@@ -5,7 +5,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity, BadgeCheck, BarChart3, Bell, Boxes, Building2, ClipboardCheck, Code2, FileText, Gavel, Gauge, Landmark, LayoutDashboard, LifeBuoy, LogOut, Map as MapIcon, Menu, Package, Plus, Radar, Receipt,
-  Route, Search, Settings, ShieldAlert, Siren, Sparkles, Store, Truck, Users, Wallet, Warehouse, X, Cpu, ScrollText, Handshake, Anchor, FileCheck, Tag, ShieldCheck, Hourglass, IndianRupee, HeartPulse, CircleDot, CalendarClock,
+  Route, Search, Settings, ShieldAlert, Siren, Sparkles, Store, Truck, Users, Wallet, Warehouse, X, Cpu, ScrollText, Handshake, Anchor, FileCheck, Tag, ShieldCheck, Hourglass, IndianRupee, HeartPulse, CircleDot, CalendarClock, Wrench, FileSignature,
 } from 'lucide-react';
 import { useAuth, type Me } from '../lib/auth';
 import { api } from '../lib/api';
@@ -37,8 +37,8 @@ function navForAll(me: Me): Array<{ section: string; items: NavItem[] }> {
     case 'CARRIER':
     case 'BROKER':
       return [
-        { section: 'Freight', items: [{ to: '/app/carrier', label: 'Overview', icon: i(LayoutDashboard) }, { to: '/app/carrier/loads', label: 'Load board', icon: i(Package), perm: 'tender:view' }, { to: '/app/carrier/dispatch', label: 'Dispatch', icon: i(Route), perm: 'trip:dispatch' }, { to: '/app/carrier/trips', label: 'Trips', icon: i(Truck) }, { to: '/app/carrier/backhaul', label: 'Backhaul', icon: i(Sparkles) }, { to: '/app/carrier/paperwork', label: 'Paperwork', icon: i(FileCheck) }, { to: '/app/carrier/detention', label: 'Detention claims', icon: i(Hourglass) }] },
-        { section: 'Fleet', items: [{ to: '/app/carrier/fleet', label: 'Fleet & drivers', icon: i(Boxes) }, { to: '/app/carrier/economics', label: 'Truck economics', icon: i(IndianRupee), perm: 'fleet:view' }, { to: '/app/carrier/safety', label: 'Driver safety', icon: i(HeartPulse), perm: 'fleet:view' }, { to: '/app/carrier/tyres', label: 'Tyres', icon: i(CircleDot), perm: 'fleet:view' }, { to: '/app/carrier/tolls', label: 'FASTag & tolls', icon: i(Tag), perm: 'fleet:view' }, { to: '/app/carrier/compliance', label: 'Compliance & papers', icon: i(ShieldCheck), perm: 'fleet:view' }, { to: '/app/carrier/finance', label: 'Payouts & invoices', icon: i(Wallet), perm: 'finance:view' }, { to: '/app/carrier/disputes', label: 'Disputes', icon: i(Gavel) }, { to: '/app/carrier/analytics', label: 'Analytics', icon: i(BarChart3), perm: 'analytics:view' }] },
+        { section: 'Freight', items: [{ to: '/app/carrier', label: 'Overview', icon: i(LayoutDashboard) }, { to: '/app/carrier/loads', label: 'Load board', icon: i(Package), perm: 'tender:view' }, { to: '/app/carrier/dispatch', label: 'Dispatch', icon: i(Route), perm: 'trip:dispatch' }, { to: '/app/carrier/trips', label: 'Trips', icon: i(Truck) }, { to: '/app/carrier/backhaul', label: 'Backhaul', icon: i(Sparkles) }, { to: '/app/carrier/rfqs', label: 'Contract bids', icon: i(FileSignature), perm: 'tender:view' }, { to: '/app/carrier/paperwork', label: 'Paperwork', icon: i(FileCheck) }, { to: '/app/carrier/detention', label: 'Detention claims', icon: i(Hourglass) }] },
+        { section: 'Fleet', items: [{ to: '/app/carrier/fleet', label: 'Fleet & drivers', icon: i(Boxes) }, { to: '/app/carrier/economics', label: 'Truck economics', icon: i(IndianRupee), perm: 'fleet:view' }, { to: '/app/carrier/safety', label: 'Driver safety', icon: i(HeartPulse), perm: 'fleet:view' }, { to: '/app/carrier/health', label: 'Fleet health', icon: i(Wrench), perm: 'fleet:view' }, { to: '/app/carrier/tyres', label: 'Tyres', icon: i(CircleDot), perm: 'fleet:view' }, { to: '/app/carrier/tolls', label: 'FASTag & tolls', icon: i(Tag), perm: 'fleet:view' }, { to: '/app/carrier/compliance', label: 'Compliance & papers', icon: i(ShieldCheck), perm: 'fleet:view' }, { to: '/app/carrier/finance', label: 'Payouts & invoices', icon: i(Wallet), perm: 'finance:view' }, { to: '/app/carrier/disputes', label: 'Disputes', icon: i(Gavel) }, { to: '/app/carrier/analytics', label: 'Analytics', icon: i(BarChart3), perm: 'analytics:view' }] },
         { section: 'More', items: common('/app/carrier') },
       ];
     case 'PARTNER':
@@ -49,7 +49,7 @@ function navForAll(me: Me): Array<{ section: string; items: NavItem[] }> {
     default:
       return [
         { section: 'Freight', items: [{ to: '/app/shipper', label: 'Overview', icon: i(LayoutDashboard) }, { to: '/app/shipper/new', label: 'Book a truck', icon: i(Plus), perm: 'shipment:create' }, { to: '/app/shipper/shipments', label: 'Shipments', icon: i(Package) }, { to: '/app/shipper/trips', label: 'Live trips', icon: i(MapIcon) }, { to: '/app/shipper/exim', label: 'EXIM & ports', icon: i(Anchor) }, { to: '/app/shipper/paperwork', label: 'Paperwork', icon: i(FileCheck) }, { to: '/app/shipper/docks', label: 'Dock calendar', icon: i(CalendarClock) }, { to: '/app/shipper/detention', label: 'Dock wait & detention', icon: i(Hourglass) }] },
-        { section: 'Business', items: [{ to: '/app/shipper/finance', label: 'Invoices & payments', icon: i(Receipt), perm: 'finance:view' }, { to: '/app/shipper/disputes', label: 'Disputes & claims', icon: i(Gavel) }, { to: '/app/shipper/contracts', label: 'Contracts', icon: i(Handshake) }, { to: '/app/shipper/analytics', label: 'Analytics & carbon', icon: i(BarChart3), perm: 'analytics:view' }] },
+        { section: 'Business', items: [{ to: '/app/shipper/finance', label: 'Invoices & payments', icon: i(Receipt), perm: 'finance:view' }, { to: '/app/shipper/disputes', label: 'Disputes & claims', icon: i(Gavel) }, { to: '/app/shipper/rfqs', label: 'Procurement (RFQs)', icon: i(FileSignature), perm: 'shipment:create' }, { to: '/app/shipper/contracts', label: 'Contracts', icon: i(Handshake) }, { to: '/app/shipper/analytics', label: 'Analytics & carbon', icon: i(BarChart3), perm: 'analytics:view' }] },
         { section: 'More', items: common('/app/shipper') },
       ];
   }
@@ -118,7 +118,9 @@ export function AppShell() {
           </div>
         </header>
         <main className="scroll-thin min-h-0 flex-1 overflow-y-auto">
-          <Outlet />
+          <div key={loc.pathname} className="fm-page">
+            <Outlet />
+          </div>
         </main>
       </div>
       {palette && <CommandPalette me={me} nav={nav.flatMap((s) => s.items)} onClose={() => setPalette(false)} />}
@@ -218,6 +220,8 @@ export function routeFor(link: string): string {
   if (link.startsWith('/compliance')) return `${base}/compliance`;
   if (link.startsWith('/detention')) return `${base}/detention`;
   if (link.startsWith('/safety')) return `${base}/safety`;
+  if (link.startsWith('/health')) return `${base}/health`;
+  if (link.startsWith('/rfqs/')) return `${base}/rfqs/${link.split('/')[2]}`;
   return base;
 }
 

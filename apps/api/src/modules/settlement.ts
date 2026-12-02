@@ -306,13 +306,14 @@ registerJob('settlement.cancelled', async (p) => {
 });
 
 // ---------------------------------------------------------------- payouts (P4: approvals + BEC lock)
-async function payoutHoldReason(sql: Sql, payout: { org_id: string; trip_id: string | null; track: string }): Promise<{ reason: string | null; account: { id: string; holder_name: string; ifsc: string | null; account_last4: string | null; vpa: string | null } | null }> {
+async function payoutHoldReason(sql: Sql, payout: { org_id: string; trip_id: string | null; track: string; quickpay_at?: Date | null }): Promise<{ reason: string | null; account: { id: string; holder_name: string; ifsc: string | null; account_last4: string | null; vpa: string | null } | null }> {
   if (payout.trip_id) {
     const d = await sql.maybe(`SELECT 1 FROM risk.disputes WHERE trip_id = $1 AND status IN ('OPEN','UNDER_REVIEW','AWAITING_INFO')`, [payout.trip_id]);
     if (d) return { reason: 'DISPUTE_HOLD', account: null };
   }
-  // Off-escrow: the platform pays the carrier only after the shipper's UTR is matched (no unfunded exposure).
-  if (payout.track === 'OFF_ESCROW_UTR' && payout.trip_id) {
+  // Off-escrow: the platform pays the carrier only after the shipper's UTR is matched (no unfunded exposure),
+  // unless the carrier took QuickPay — then the platform funds it within its QuickPay exposure limits.
+  if (payout.track === 'OFF_ESCROW_UTR' && payout.trip_id && !payout.quickpay_at) {
     const inv = await sql.maybe<{ status: string }>(`SELECT status FROM ledger.invoices WHERE trip_id = $1 AND kind = 'FREIGHT' AND status <> 'CANCELLED' ORDER BY issued_at DESC LIMIT 1`, [payout.trip_id]);
     if (!inv || inv.status !== 'PAID') return { reason: 'AWAITING_SHIPPER_UTR', account: null };
   }
@@ -336,13 +337,13 @@ async function payoutHoldReason(sql: Sql, payout: { org_id: string; trip_id: str
 export async function processPayouts(): Promise<number> {
   const instant = await flag('instant_settlement');
   const candidates = await S.db.system(async (sql) => {
-    const rows = await sql.query<{ id: string; org_id: string; trip_id: string | null; track: SettlementTrack; amount_minor: number; created_at: Date; status: string }>(
+    const rows = await sql.query<{ id: string; org_id: string; trip_id: string | null; track: SettlementTrack; amount_minor: number; created_at: Date; status: string; quickpay_at: Date | null }>(
       `SELECT * FROM ledger.payouts WHERE status IN ('PENDING','ON_HOLD') ORDER BY created_at LIMIT 100 FOR UPDATE SKIP LOCKED`,
     );
     const ready: Array<{ id: string; org_id: string; trip_id: string | null; track: SettlementTrack; amount: number; account: NonNullable<Awaited<ReturnType<typeof payoutHoldReason>>['account']> }> = [];
     for (const p of rows) {
-      // T+1 batching unless the instant-settlement flag is on.
-      if (!instant.enabled && Date.now() - new Date(p.created_at).getTime() < 20 * 3_600_000) continue;
+      // T+1 batching unless the instant-settlement flag is on or the carrier took QuickPay.
+      if (!instant.enabled && !p.quickpay_at && Date.now() - new Date(p.created_at).getTime() < 20 * 3_600_000) continue;
       const { reason, account } = await payoutHoldReason(sql, p);
       if (reason) {
         if (p.status !== 'ON_HOLD') await sql.query(`UPDATE ledger.payouts SET status = 'ON_HOLD', hold_reason = $2 WHERE id = $1`, [p.id, reason]);

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Banknote, Download, Landmark, Lock, Receipt, Wallet } from 'lucide-react';
+import { Banknote, Download, Landmark, Lock, Receipt, Wallet, Zap } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useAction } from '../../lib/hooks';
@@ -37,6 +37,7 @@ export default function Finance() {
           <Stat label="TDS deducted (12 mo)" value={money(d.invoices.tds_deducted_year, { compact: true })} hint="Income-tax Act 2025 s.393/397" icon={<Receipt size={16} />} />
         </>}
       </Grid>
+      {!payer && <QuickPay canTake={can('finance:manage')} />}
       <div className="mt-4">
         <Tabs value={tab} onChange={setTab} tabs={[{ value: 'overview', label: 'Overview' }, { value: 'invoices', label: 'Invoices' }, { value: 'payouts', label: payer ? 'Refunds' : 'Payouts' }, { value: 'ledger', label: 'Ledger statement' }, { value: 'bank', label: 'Bank accounts' }]} />
         {tab === 'overview' && (
@@ -98,5 +99,42 @@ function BankModal({ open, onClose }: { open: boolean; onClose: () => void }) {
         <Field label="Account number"><Input value={f.accountNumber} onChange={(e) => setF({ ...f, accountNumber: e.target.value.replace(/\D/g, '') })} inputMode="numeric" /></Field>
       </div>
     </Modal>
+  );
+}
+
+// QuickPay: take a settled payout now instead of waiting for the T+1 batch or the shipper's credit period,
+// for a fee shown up front. The fee is fixed when you accept; if it changed, you are asked again.
+function QuickPay({ canTake }: { canTake: boolean }) {
+  const [confirm, setConfirm] = useState<Any | null>(null);
+  const q = useQuery({ queryKey: ['quickpay'], queryFn: () => api.get<Any>('/api/v1/quickpay'), refetchInterval: 60_000 });
+  const take = useAction((o: Any) => api.post<Any>(`/api/v1/quickpay/${o.payoutId}`, { feeMinor: o.feeMinor }), { success: (r) => `${money(r.receiveMinor)} on its way to your bank`, invalidate: [['quickpay'], ['payouts'], ['finance-summary']], onSuccess: () => setConfirm(null) });
+  const offers = (q.data?.offers ?? []) as Any[];
+  if (!offers.length && !(q.data?.history ?? []).length) return null;
+  return (
+    <div className="mt-4">
+      <Card title={<span className="flex items-center gap-2"><Zap size={16} className="text-amber-500" /> QuickPay — get paid today</span>} subtitle="Delivered and verified loads waiting for the shipper's payment terms or the next payout batch. Take the money now for a small, fixed fee." padded={false}>
+        {offers.length ? (
+          <Table rows={offers} columns={[
+            { key: 't', header: 'Trip', render: (o) => <div><div className="font-medium">{o.tripRef}</div><div className="text-xs text-ink-3">{o.shipper}</div></div> },
+            { key: 'a', header: 'Payout', align: 'right', render: (o) => money(o.amountMinor) },
+            { key: 'w', header: 'Otherwise paid', render: (o) => <span className="text-sm">{dateOnly(o.standardAt)}{o.daysToDue > 0 && <span className="text-ink-3"> · {o.daysToDue} days</span>}</span> },
+            { key: 'f', header: 'Fee', align: 'right', render: (o) => <span className="tabular">{money(o.feeMinor)} <span className="text-xs text-ink-3">({o.rateBps / 100}%)</span></span> },
+            { key: 'r', header: 'You get now', align: 'right', render: (o) => <span className="font-semibold tabular">{money(o.receiveMinor)}</span> },
+            { key: 'x', header: '', render: (o) => (o.blocked ? <span className="text-xs text-amber-700">{o.blocked}</span> : canTake ? <Button size="sm" icon={<Zap size={14} />} onClick={() => setConfirm(o)}>Get paid now</Button> : null) },
+          ]} />
+        ) : <div className="p-4 text-sm text-ink-3">Nothing waiting right now.</div>}
+        {(q.data?.history ?? []).length > 0 && <div className="border-t border-line px-4 py-2 text-xs text-ink-3">Recent QuickPay: {(q.data!.history as Any[]).slice(0, 4).map((h) => `${h.tripRef} ${money(h.receivedMinor)} (fee ${money(h.feeMinor)}, ${h.status.toLowerCase()})`).join(' · ')}</div>}
+      </Card>
+      <Modal open={!!confirm} onClose={() => setConfirm(null)} title={`QuickPay ${confirm?.tripRef ?? ''}`} footer={<Button loading={take.isPending} icon={<Zap size={15} />} onClick={() => take.mutate(confirm!)}>Confirm — pay me {confirm ? money(confirm.receiveMinor) : ''}</Button>}>
+        {confirm && (
+          <div className="space-y-2 text-sm">
+            <div className="flex justify-between"><span>Payout</span><span className="tabular">{money(confirm.amountMinor)}</span></div>
+            <div className="flex justify-between"><span>QuickPay fee ({confirm.rateBps / 100}%)</span><span className="tabular">− {money(confirm.feeMinor)}</span></div>
+            <div className="flex justify-between border-t border-line pt-2 font-semibold"><span>Sent to your bank now</span><span className="tabular">{money(confirm.receiveMinor)}</span></div>
+            <p className="pt-2 text-xs text-ink-3">Without QuickPay you would receive {money(confirm.amountMinor)} around {dateOnly(confirm.standardAt)}. The fee is deducted once; there is no interest or other charge, and the shipper's payment no longer affects you.</p>
+          </div>
+        )}
+      </Modal>
+    </div>
   );
 }

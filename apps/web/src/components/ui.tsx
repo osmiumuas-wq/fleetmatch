@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { AlertTriangle, CheckCircle2, Info, Loader2, ShieldAlert, X, XCircle } from 'lucide-react';
+import { createPortal, flushSync } from 'react-dom';
 import { errorMessage } from '../lib/api';
 import { money, stateLabel } from '../lib/format';
 
@@ -26,7 +27,7 @@ export function Page({ title, subtitle, actions, children, back }: { title: Reac
 
 export function Card({ title, action, children, className, padded = true, subtitle }: { title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; padded?: boolean; subtitle?: ReactNode }) {
   return (
-    <section className={cx('rounded-xl border border-line bg-panel shadow-[0_1px_2px_rgba(15,23,42,0.04)]', className)}>
+    <section className={cx('fm-rise rounded-xl border border-line bg-panel shadow-[0_1px_2px_rgba(15,23,42,0.04)]', className)}>
       {(title || action) && (
         <header className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
           <div className="min-w-0">
@@ -169,8 +170,13 @@ export function Empty({ title, body, icon, action }: { title: string; body?: Rea
 
 export function Loading({ label = 'Loading…', className }: { label?: string; className?: string }) {
   return (
-    <div className={cx('flex items-center justify-center gap-2 py-10 text-sm text-ink-3', className)} role="status">
-      <Loader2 size={16} className="animate-spin" aria-hidden /> {label}
+    <div className={cx('fm-fade space-y-3 py-4', className)} role="status" aria-label={label}>
+      <div className="fm-skeleton h-5 w-1/3" />
+      <div className="grid gap-3 sm:grid-cols-3"><div className="fm-skeleton h-20" /><div className="fm-skeleton h-20" /><div className="fm-skeleton h-20" /></div>
+      <div className="fm-skeleton h-4 w-full" />
+      <div className="fm-skeleton h-4 w-5/6" />
+      <div className="fm-skeleton h-4 w-2/3" />
+      <span className="sr-only">{label}</span>
     </div>
   );
 }
@@ -211,7 +217,7 @@ export function Button({ variant = 'primary', size = 'md', loading, icon, childr
   }[variant];
   const s = { sm: 'h-8 px-3 text-xs', md: 'h-9 px-3.5 text-sm', lg: 'h-12 px-5 text-base' }[size];
   return (
-    <button className={cx('inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50', v, s, className)} disabled={disabled || loading} {...rest}>
+    <button className={cx('inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-[background-color,color,transform,box-shadow] duration-150 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50', v, s, className)} disabled={disabled || loading} {...rest}>
       {loading ? <Loader2 size={size === 'lg' ? 18 : 14} className="animate-spin" aria-hidden /> : icon}
       {children}
     </button>
@@ -239,11 +245,18 @@ export function Textarea(p: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return <textarea {...p} className={cx(inputCls, p.className)} />;
 }
 
+// Cross-fade a state change with the View Transitions API where the browser has it; plain update elsewhere.
+export function switchView(update: () => void) {
+  const d = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+  if (!d.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return update();
+  d.startViewTransition(() => flushSync(update));
+}
+
 export function Tabs({ tabs, value, onChange }: { tabs: Array<{ value: string; label: ReactNode; count?: number }>; value: string; onChange: (v: string) => void }) {
   return (
     <div className="scroll-thin -mx-1 mb-4 flex gap-1 overflow-x-auto border-b border-line px-1" role="tablist">
       {tabs.map((t) => (
-        <button key={t.value} role="tab" aria-selected={value === t.value} onClick={() => onChange(t.value)} className={cx('-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors', value === t.value ? 'border-ink text-ink' : 'border-transparent text-ink-3 hover:text-ink')}>
+        <button key={t.value} role="tab" aria-selected={value === t.value} onClick={() => switchView(() => onChange(t.value))} className={cx('-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors', value === t.value ? 'border-ink text-ink' : 'border-transparent text-ink-3 hover:text-ink')}>
           {t.label}
           {t.count !== undefined && <span className="ml-1.5 rounded-full bg-slate-100 px-1.5 py-0.5 text-xs text-ink-3">{t.count}</span>}
         </button>
@@ -260,17 +273,19 @@ export function Modal({ open, onClose, title, children, footer, wide }: { open: 
     return () => window.removeEventListener('keydown', h);
   }, [open, onClose]);
   if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 sm:items-center sm:p-4" onMouseDown={onClose} role="dialog" aria-modal="true">
-      <div className={cx('max-h-[92vh] w-full overflow-hidden rounded-t-2xl bg-white shadow-xl sm:rounded-2xl', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')} onMouseDown={(e) => e.stopPropagation()}>
+  // Portalled to <body>: animated page wrappers create their own stacking context, which would trap the sheet under fixed navs.
+  return createPortal(
+    <div className="fm-fade fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 backdrop-blur-[2px] sm:items-center sm:p-4" onMouseDown={onClose} role="dialog" aria-modal="true">
+      <div className={cx('fm-sheet max-h-[92vh] w-full overflow-hidden rounded-t-2xl bg-white shadow-xl sm:rounded-2xl', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')} onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-line px-5 py-3">
           <h3 className="text-base font-semibold">{title}</h3>
           <button onClick={onClose} className="rounded-md p-1 text-ink-3 hover:bg-slate-100" aria-label="Close"><X size={18} /></button>
         </div>
         <div className="scroll-thin max-h-[70vh] overflow-y-auto px-5 py-4">{children}</div>
-        {footer && <div className="flex justify-end gap-2 border-t border-line bg-slate-50 px-5 py-3">{footer}</div>}
+        {footer && <div className="flex justify-end gap-2 border-t border-line bg-slate-50 px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -290,7 +305,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[60] flex flex-col items-center gap-2 px-4" aria-live="polite">
         {items.map((t) => (
-          <div key={t.id} className={cx('pointer-events-auto flex max-w-md items-start gap-2 rounded-xl px-4 py-3 text-sm shadow-lg', t.tone === 'good' ? 'bg-green-800 text-white' : t.tone === 'bad' ? 'bg-red-700 text-white' : 'bg-ink text-white')}>
+          <div key={t.id} className={cx('fm-toast pointer-events-auto flex max-w-md items-start gap-2 rounded-xl px-4 py-3 text-sm shadow-lg', t.tone === 'good' ? 'bg-green-800 text-white' : t.tone === 'bad' ? 'bg-red-700 text-white' : 'bg-ink text-white')}>
             {t.tone === 'good' ? <CheckCircle2 size={16} className="mt-0.5 shrink-0" /> : t.tone === 'bad' ? <XCircle size={16} className="mt-0.5 shrink-0" /> : <Info size={16} className="mt-0.5 shrink-0" />}
             <span>{t.text}</span>
           </div>
@@ -322,8 +337,8 @@ export function Countdown({ to, onDone, className }: { to: string | Date; onDone
   return <span className={cx('tabular', className)}>{h ? `${h}h ` : ''}{String(m).padStart(2, '0')}:{String(s % 60).padStart(2, '0')}</span>;
 }
 
-export function Progress({ value, tone = 'brand' }: { value: number; tone?: 'brand' | 'good' | 'warn' }) {
-  const c = tone === 'good' ? 'bg-green-600' : tone === 'warn' ? 'bg-amber-500' : 'bg-sky-600';
+export function Progress({ value, tone = 'brand' }: { value: number; tone?: 'brand' | 'good' | 'warn' | 'bad' }) {
+  const c = tone === 'good' ? 'bg-green-600' : tone === 'warn' ? 'bg-amber-500' : tone === 'bad' ? 'bg-red-600' : 'bg-sky-600';
   return (
     <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
       <div className={cx('h-full rounded-full transition-all', c)} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />

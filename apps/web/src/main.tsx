@@ -15,6 +15,8 @@ const NewShipment = lazy(() => import('./pages/shipper/NewShipment'));
 const Shipments = lazy(() => import('./pages/shipper/Shipments'));
 const ShipmentDetail = lazy(() => import('./pages/shipper/ShipmentDetail'));
 const Contracts = lazy(() => import('./pages/shipper/Contracts'));
+const Rfqs = lazy(() => import('./pages/common/Rfqs'));
+const RfqDetail = lazy(() => import('./pages/common/RfqDetail'));
 const CarrierHome = lazy(() => import('./pages/carrier/CarrierHome'));
 const LoadBoard = lazy(() => import('./pages/carrier/LoadBoard'));
 const Dispatch = lazy(() => import('./pages/carrier/Dispatch'));
@@ -52,6 +54,7 @@ const Economics = lazy(() => import('./pages/carrier/Economics'));
 const Safety = lazy(() => import('./pages/carrier/Safety'));
 const Detention = lazy(() => import('./pages/common/Detention'));
 const Tyres = lazy(() => import('./pages/carrier/Tyres'));
+const FleetHealth = lazy(() => import('./pages/carrier/FleetHealth'));
 const Docks = lazy(() => import('./pages/shipper/Docks'));
 
 const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 10_000, retry: 1, refetchOnWindowFocus: false } } });
@@ -106,8 +109,8 @@ const router = createBrowserRouter([
     ),
     children: [
       { index: true, element: <Home /> },
-      { path: 'shipper', children: [{ index: true, element: s(<ShipperHome />) }, { path: 'new', element: s(<NewShipment />) }, { path: 'shipments', element: s(<Shipments />) }, { path: 'shipments/:id', element: s(<ShipmentDetail />) }, { path: 'contracts', element: s(<Contracts />) }, { path: 'docks', element: s(<Docks />) }, ...shared] },
-      { path: 'carrier', children: [{ index: true, element: s(<CarrierHome />) }, { path: 'loads', element: s(<LoadBoard />) }, { path: 'dispatch', element: s(<Dispatch />) }, { path: 'fleet', element: s(<Fleet />) }, { path: 'backhaul', element: s(<Backhaul />) }, { path: 'tolls', element: s(<Tolls />) }, { path: 'compliance', element: s(<ComplianceCenter />) }, { path: 'economics', element: s(<Economics />) }, { path: 'safety', element: s(<Safety />) }, { path: 'tyres', element: s(<Tyres />) }, { path: 'shipments/:id', element: s(<ShipmentDetail />) }, ...shared] },
+      { path: 'shipper', children: [{ index: true, element: s(<ShipperHome />) }, { path: 'new', element: s(<NewShipment />) }, { path: 'shipments', element: s(<Shipments />) }, { path: 'shipments/:id', element: s(<ShipmentDetail />) }, { path: 'contracts', element: s(<Contracts />) }, { path: 'rfqs', element: s(<Rfqs />) }, { path: 'rfqs/:id', element: s(<RfqDetail />) }, { path: 'docks', element: s(<Docks />) }, ...shared] },
+      { path: 'carrier', children: [{ index: true, element: s(<CarrierHome />) }, { path: 'loads', element: s(<LoadBoard />) }, { path: 'dispatch', element: s(<Dispatch />) }, { path: 'fleet', element: s(<Fleet />) }, { path: 'backhaul', element: s(<Backhaul />) }, { path: 'tolls', element: s(<Tolls />) }, { path: 'compliance', element: s(<ComplianceCenter />) }, { path: 'economics', element: s(<Economics />) }, { path: 'safety', element: s(<Safety />) }, { path: 'tyres', element: s(<Tyres />) }, { path: 'health', element: s(<FleetHealth />) }, { path: 'rfqs', element: s(<Rfqs />) }, { path: 'rfqs/:id', element: s(<RfqDetail />) }, { path: 'shipments/:id', element: s(<ShipmentDetail />) }, ...shared] },
       { path: 'partner', children: [{ index: true, element: s(<PartnerHome />) }, { path: 'orders', element: s(<PartnerOrders />) }, { path: 'listings', element: s(<Listings />) }, ...shared] },
       {
         path: 'ops',

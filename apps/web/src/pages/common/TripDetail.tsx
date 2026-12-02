@@ -10,6 +10,7 @@ import { Badge, Button, Callout, Card, Empty, ErrorState, Field, Grade, Input, K
 import { MapView } from '../../components/map';
 import { PaperworkPanel } from '../../components/paperwork';
 import { DockBooking, HonestEta } from '../../components/routeplan';
+import { ColdChainPanel } from '../../components/coldchain';
 
 type Any = Record<string, any>;
 
@@ -49,10 +50,11 @@ export default function TripDetail() {
           </Card>
         )}
 
-        <Tabs value={tab} onChange={setTab} tabs={[{ value: 'overview', label: 'Overview' }, { value: 'route', label: 'Route & dock' }, { value: 'timeline', label: 'Timeline', count: v.events.length }, { value: 'evidence', label: 'Evidence chain', count: v.evidence.length }, { value: 'compliance', label: 'Compliance' }, ...(role !== 'DRIVER' ? [{ value: 'money', label: 'Money & documents' }] : [])]} />
+        <Tabs value={tab} onChange={setTab} tabs={[{ value: 'overview', label: 'Overview' }, { value: 'route', label: 'Route & dock' }, ...(v.shipment.tempMinC != null || v.shipment.tempMaxC != null ? [{ value: 'cold', label: 'Cold chain' }] : []), { value: 'timeline', label: 'Timeline', count: v.events.length }, { value: 'evidence', label: 'Evidence chain', count: v.evidence.length }, { value: 'compliance', label: 'Compliance' }, ...(role !== 'DRIVER' ? [{ value: 'money', label: 'Money & documents' }] : [])]} />
 
         {tab === 'overview' && <Overview v={v} />}
         {tab === 'route' && <div className="space-y-4"><HonestEta tripId={v.trip.id} />{role !== 'DRIVER' && <DockBooking tripId={v.trip.id} canBook={role === 'CARRIER' || role === 'SHIPPER' || ops} />}</div>}
+        {tab === 'cold' && <ColdChainPanel tripId={v.trip.id} canLog={role === 'CARRIER' || ops} />}
         {tab === 'timeline' && <Timeline events={v.events} />}
         {tab === 'evidence' && <Evidence v={v} ops={ops} />}
         {tab === 'compliance' && <Compliance v={v} />}

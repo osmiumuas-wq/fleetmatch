@@ -41,3 +41,36 @@ body {
 .fm-truck { width: 26px; height: 26px; border-radius: 999px; display: grid; place-items: center; border: 2px solid #fff; box-shadow: 0 2px 6px #0004; color: #fff; font-size: 12px; }
 @keyframes fm-pulse { 0% { box-shadow: 0 0 0 0 #0ea5e980; } 70% { box-shadow: 0 0 0 12px #0ea5e900; } 100% { box-shadow: 0 0 0 0 #0ea5e900; } }
 .fm-pulse { animation: fm-pulse 2s infinite; }
+
+/* ---------------------------------------------------------------- motion
+   Short, eased, interruptible. Everything is switched off for people who ask for reduced motion. */
+:root { --fm-ease: cubic-bezier(0.2, 0.8, 0.2, 1); --fm-ease-out: cubic-bezier(0.16, 1, 0.3, 1); }
+html { scroll-behavior: smooth; }
+@keyframes fm-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes fm-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fm-pop { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes fm-sheet { from { opacity: 0.6; transform: translateY(32px); } to { opacity: 1; transform: none; } }
+@keyframes fm-toast { from { opacity: 0; transform: translateY(12px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes fm-shimmer { from { background-position: -320px 0; } to { background-position: 320px 0; } }
+.fm-page { animation: fm-rise 0.32s var(--fm-ease-out) both; }
+.fm-rise { animation: fm-rise 0.36s var(--fm-ease-out) both; }
+.fm-pop { animation: fm-pop 0.24s var(--fm-ease-out) both; }
+.fm-fade { animation: fm-fade 0.2s ease-out both; }
+.fm-sheet { animation: fm-sheet 0.3s var(--fm-ease-out) both; }
+@media (min-width: 640px) { .fm-sheet { animation-name: fm-pop; animation-duration: 0.22s; } }
+.fm-toast { animation: fm-toast 0.28s var(--fm-ease-out) both; }
+.fm-stagger > * { animation: fm-rise 0.36s var(--fm-ease-out) both; }
+.fm-stagger > *:nth-child(2) { animation-delay: 40ms; }
+.fm-stagger > *:nth-child(3) { animation-delay: 80ms; }
+.fm-stagger > *:nth-child(4) { animation-delay: 120ms; }
+.fm-stagger > *:nth-child(5) { animation-delay: 160ms; }
+.fm-stagger > *:nth-child(n + 6) { animation-delay: 200ms; }
+.fm-skeleton { background: linear-gradient(90deg, #eef1f5 0px, #f8fafc 120px, #eef1f5 240px) 0 0 / 640px 100%; animation: fm-shimmer 1.2s linear infinite; border-radius: 8px; }
+.fm-lift { transition: box-shadow 0.2s var(--fm-ease), transform 0.2s var(--fm-ease), border-color 0.2s; }
+.fm-lift:hover { box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08); transform: translateY(-1px); }
+button, a, [role="tab"] { -webkit-tap-highlight-color: transparent; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.18s; animation-timing-function: var(--fm-ease); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
