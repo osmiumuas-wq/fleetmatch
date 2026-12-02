@@ -7,7 +7,7 @@ import { createHmac } from 'node:crypto';
 import { haversineKm, interpolate, roadKm, transitMinutes, vehicleClass, type LatLon } from '@fleetmatch/shared';
 import { sha256Hex } from '../lib/crypto.ts';
 import { S } from '../platform/services.ts';
-import { faults, type Adapters, type ComplianceGsp, type MapsRouting, type Messaging, type PaymentRail, type Storage } from './ports.ts';
+import { faults, type Adapters, type ComplianceGsp, type ContainerTracking, type CustomsGateway, type Enforcement, type FastagIssuer, type MapsRouting, type Messaging, type PaymentRail, type Storage } from './ports.ts';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const isoDate = (d: Date) => d.toISOString().slice(0, 10);
@@ -240,5 +240,116 @@ export function createAdapters(opts: { storageDir: string; inMemoryStorage?: boo
     gsp: new MockGsp(),
     messaging: new ConsoleMessaging(),
     storage: opts.inMemoryStorage ? new MemoryStorage() : new LocalStorage(opts.storageDir),
+    fastag: new MockFastagIssuer(),
+    customs: new MockCustoms(),
+    containers: new MockContainerTracking(),
+    enforcement: new MockEnforcement(),
   };
+}
+
+// ---------------------------------------------------------------- FASTag issuer (NETC simulator)
+const hashInt = (s: string) => parseInt(sha256Hex(s).slice(0, 8), 16);
+
+class MockFastagIssuer implements FastagIssuer {
+  readonly name = 'mock-netc-issuer';
+  async tagStatus(tagId: string) {
+    if (faults.has('FASTAG_DOWN')) return { status: 'UNAVAILABLE' as const };
+    // About 1 in 25 demo tags is blacklisted (e.g. KYC lapse), as happens with real fleets.
+    return hashInt(`tag:${tagId}`) % 25 === 0 ? { status: 'BLACKLISTED' as const, reason: 'KYC not updated' } : { status: 'ACTIVE' as const };
+  }
+  async recharge(tagId: string, amountMinor: number, reference: string) {
+    if (faults.has('FASTAG_DOWN')) return { ok: false as const, error: 'ISSUER_UNAVAILABLE' };
+    if (amountMinor < 100_00) return { ok: false as const, error: 'MIN_RECHARGE_100' };
+    return { ok: true as const, issuerRef: `NETC${hashInt(`${tagId}:${reference}`).toString().padStart(10, '0')}` };
+  }
+  async raiseDispute(tagId: string, readerRef: string, reason: string) {
+    if (faults.has('FASTAG_DOWN')) return { ok: false as const, error: 'ISSUER_UNAVAILABLE' };
+    return { ok: true as const, disputeRef: `CB-${hashInt(`${tagId}:${readerRef}:${reason}`).toString(36).toUpperCase()}` };
+  }
+  async health() {
+    return { provider: this.name, status: faults.has('FASTAG_DOWN') ? ('DOWN' as const) : ('UP' as const) };
+  }
+}
+
+// ---------------------------------------------------------------- customs (ICEGATE simulator): status advances with time since filing
+class MockCustoms implements CustomsGateway {
+  readonly name = 'mock-icegate';
+  async documentStatus(type: 'SHIPPING_BILL' | 'BILL_OF_ENTRY', number: string, filedAt: string) {
+    if (faults.has('ICEGATE_DOWN')) return { status: 'UNAVAILABLE' as const };
+    const h = (Date.now() - new Date(filedAt).getTime()) / 3_600_000;
+    const at = (hrs: number) => new Date(new Date(filedAt).getTime() + hrs * 3_600_000).toISOString();
+    if (hashInt(`q:${number}`) % 13 === 0 && h > 2) return { status: 'QUERY' as const, authorityRef: 'Query raised by assessing officer: classification of goods', at: at(2) };
+    if (type === 'SHIPPING_BILL') {
+      if (h >= 6) return { status: 'CLEARED' as const, authorityRef: `LEO ${number}`, at: at(6) };
+      if (h >= 2) return { status: 'ASSESSED' as const, at: at(2) };
+      return { status: 'FILED' as const };
+    }
+    if (h >= 30) return { status: 'CLEARED' as const, authorityRef: `OOC ${number}`, at: at(30) };
+    if (h >= 12) return { status: 'DUTY_PAID' as const, authorityRef: `CHALLAN ${number.slice(-6)}`, at: at(12) };
+    if (h >= 4) return { status: 'ASSESSED' as const, at: at(4) };
+    return { status: 'FILED' as const };
+  }
+  async health() {
+    return { provider: this.name, status: faults.has('ICEGATE_DOWN') ? ('DOWN' as const) : ('UP' as const) };
+  }
+}
+
+// ---------------------------------------------------------------- container tracking (LDB simulator): reads follow the job plan
+class MockContainerTracking implements ContainerTracking {
+  readonly name = 'mock-ldb';
+  async track(containerNo: string, plan: { direction: 'EXPORT' | 'IMPORT'; portCode: string; etd?: string | null; eta?: string | null; createdAt: string }) {
+    if (faults.has('LDB_DOWN')) return null;
+    const now = Date.now();
+    const jitter = (hashInt(containerNo) % 180) * 60_000;
+    const out: Array<{ event: string; at: string; location: string }> = [];
+    const push = (event: string, t: number, location: string) => {
+      if (t <= now) out.push({ event, at: new Date(t).toISOString(), location });
+    };
+    if (plan.direction === 'EXPORT') {
+      const etd = plan.etd ? new Date(plan.etd).getTime() : new Date(plan.createdAt).getTime() + 5 * 86_400_000;
+      push('GATE_IN_PORT', etd - 2 * 86_400_000 + jitter, `${plan.portCode} terminal gate`);
+      push('LOADED_ON_VESSEL', etd - 6 * 3_600_000 + jitter, `${plan.portCode} berth`);
+      push('SAILED', etd + jitter, plan.portCode);
+    } else {
+      const eta = plan.eta ? new Date(plan.eta).getTime() : new Date(plan.createdAt).getTime() + 2 * 86_400_000;
+      push('VESSEL_ARRIVED', eta, plan.portCode);
+      push('DISCHARGED', eta + 8 * 3_600_000 + jitter, `${plan.portCode} yard`);
+    }
+    return out;
+  }
+  async health() {
+    return { provider: this.name, status: faults.has('LDB_DOWN') ? ('DOWN' as const) : ('UP' as const) };
+  }
+}
+
+// ---------------------------------------------------------------- e-challan (Parivahan simulator): deterministic per registration
+const OFFENCES = [
+  { offence: 'Overloading beyond permissible GVW', section: 'MV Act s.194(1)', amountMinor: 22_000_00 },
+  { offence: 'Driving without valid PUC', section: 'MV Act s.190(2)', amountMinor: 10_000_00 },
+  { offence: 'Over-speeding (medium goods vehicle)', section: 'MV Act s.183', amountMinor: 4_000_00 },
+  { offence: 'No-entry time violation', section: 'MV Act s.177A', amountMinor: 2_000_00 },
+  { offence: 'Driver without seat belt', section: 'MV Act s.194B', amountMinor: 1_000_00 },
+  { offence: 'Wrong-side driving / dangerous driving', section: 'MV Act s.184', amountMinor: 5_000_00 },
+];
+const PLACES_FOR_CHALLAN = [['NH44 Krishnagiri', 'TN'], ['Outer Ring Road, Bengaluru', 'KA'], ['Pune–Bengaluru highway, Satara', 'MH'], ['Western Express Highway, Mumbai', 'MH'], ['GT Karnal Road, Delhi', 'DL'], ['Salem bypass', 'TN']] as const;
+
+class MockEnforcement implements Enforcement {
+  readonly name = 'mock-parivahan-echallan';
+  async challans(regNo: string) {
+    if (faults.has('PARIVAHAN_DOWN')) return null;
+    const norm = regNo.toUpperCase().replace(/[\s-]/g, '');
+    const n = hashInt(`ch:${norm}`) % 4; // 0–3 challans per vehicle
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const h = hashInt(`${norm}:${i}`);
+      const o = OFFENCES[h % OFFENCES.length]!;
+      const p = PLACES_FOR_CHALLAN[Math.floor(h / 16) % PLACES_FOR_CHALLAN.length]!;
+      const daysAgo = 2 + (h % 75);
+      out.push({ challanNo: `${p[1]}${(h % 1e10).toString().padStart(10, '0')}${i}`, offence: o.offence, section: o.section, amountMinor: o.amountMinor, issuedAt: new Date(Date.now() - daysAgo * 86_400_000 - (h % 600) * 60_000).toISOString(), place: p[0], state: p[1], status: (h % 5 === 0 ? 'PAID' : h % 7 === 0 ? 'VIRTUAL_COURT' : 'PENDING') as 'PENDING' | 'PAID' | 'VIRTUAL_COURT' });
+    }
+    return out;
+  }
+  async health() {
+    return { provider: this.name, status: faults.has('PARIVAHAN_DOWN') ? ('DOWN' as const) : ('UP' as const) };
+  }
 }

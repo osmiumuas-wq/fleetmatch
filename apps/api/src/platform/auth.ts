@@ -157,6 +157,9 @@ export async function loginWithPassword(email: string, password: string, meta: {
   });
 }
 
+// Seeded demo drivers (+91 90000 000xx). On a public demo site only these numbers get their OTP on screen.
+const DEMO_PHONE = /^\+9190000000\d{2}$/;
+
 export async function requestOtp(phone: string, purpose = 'LOGIN'): Promise<{ challengeId: string; devCode?: string; maskedPhone: string }> {
   const p = normalizePhone(phone);
   if (!/^\+\d{10,15}$/.test(p)) throw badRequest('INVALID_PHONE', 'Enter a valid mobile number');
@@ -172,7 +175,7 @@ export async function requestOtp(phone: string, purpose = 'LOGIN'): Promise<{ ch
     return row.id;
   });
   await S.adapters.messaging.send('SMS', p, `${code} is your FleetMatch verification code. Valid for 10 minutes. Never share it.`);
-  return { challengeId: id, maskedPhone: mask('PHONE', p), ...(S.cfg.exposeDevSecrets ? { devCode: code } : {}) };
+  return { challengeId: id, maskedPhone: mask('PHONE', p), ...(S.cfg.exposeDevSecrets || (S.cfg.publicDemo && DEMO_PHONE.test(p)) ? { devCode: code } : {}) };
 }
 
 export async function verifyOtpChallenge(sql: Sql, phone: string, code: string, purpose = 'LOGIN'): Promise<void> {

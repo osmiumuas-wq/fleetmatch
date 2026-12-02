@@ -147,12 +147,12 @@ export function registerOpsRoutes(app: App) {
   app.get('/api/v1/ops/continuity', { schema: { tags: ['Ops'] } }, async (req) => {
     const actor = auth(req);
     requirePerm(actor, 'ops:admin', 'ops:tower');
-    const providers = await Promise.all([S.adapters.payments.health(), S.adapters.maps.health(), S.adapters.gsp.health(), S.adapters.messaging.health(), S.adapters.storage.health()]);
+    const providers = await Promise.all([S.adapters.payments.health(), S.adapters.maps.health(), S.adapters.gsp.health(), S.adapters.messaging.health(), S.adapters.storage.health(), S.adapters.fastag.health(), S.adapters.customs.health(), S.adapters.containers.health(), S.adapters.enforcement.health()]);
     const checks = await S.db.query(`SELECT check_name, provider, outcome, count(*)::int AS n, round(avg(latency_ms))::int AS avg_ms FROM compliance.check_log WHERE created_at > now() - interval '24 hours' GROUP BY 1, 2, 3 ORDER BY 1`);
     return {
       providers,
       faults: [...faults],
-      availableFaults: S.cfg.isProd ? [] : ['ULIP_504', 'GSP_503', 'EWB_5002', 'PA_PAYOUT_FAIL', 'MAPS_DOWN'],
+      availableFaults: S.cfg.isProd ? [] : ['ULIP_504', 'GSP_503', 'EWB_5002', 'PA_PAYOUT_FAIL', 'MAPS_DOWN', 'FASTAG_DOWN', 'ICEGATE_DOWN', 'LDB_DOWN', 'PARIVAHAN_DOWN'],
       checks,
       degradedModes: [
         { when: 'ULIP / VAHAN / SARATHI unavailable', fallback: 'Dispatcher records a provisional E2 gate clearance with a document photo; 24 h SLA, auto-escalates to compliance hold' },
@@ -160,6 +160,9 @@ export function registerOpsRoutes(app: App) {
         { when: 'Payment rail payout failure', fallback: 'Payout moves to ON_HOLD with the bank reason and retries; escrow stays reconciled' },
         { when: 'Maps provider down', fallback: 'Great-circle × road-factor routing with conservative ETAs' },
         { when: 'Driver has no signal', fallback: 'Offline outbox + signed hash chain; offline delivery code for the consignee' },
+        { when: 'FASTag issuer unavailable', fallback: 'Toll debits queue at the issuer and post when it returns; recharges are retried; dispatch is not blocked' },
+        { when: 'ICEGATE / LDB unavailable', fallback: 'Customs and container status keep the last known state with its age; CHA enters milestones manually with a document photo' },
+        { when: 'Parivahan e-challan unavailable', fallback: 'Challan sync skips the run and shows the last sync time; pending fines are not cleared' },
       ],
     };
   });

@@ -127,3 +127,76 @@ export async function renderTripDocument(actor: Actor, tripId: string, kind: 'lr
     footer(doc, 'Computer-generated document. Amounts in Indian Rupees. Retained for 72 months under CGST Act s.36.');
   });
 }
+
+// ---------------------------------------------------------------- generic paperwork renderer
+// Every generated paperwork PDF (challan, declarations, TREM card, VGM, EIR, packing list…) is described as
+// data and drawn by one renderer, so layout fixes apply everywhere at once.
+export interface GenericSection {
+  heading?: string;
+  rows?: Array<[string, string]>;
+  table?: { columns: string[]; widths: number[]; rows: string[][] };
+  text?: string;
+  banner?: { text: string; fill: string };
+  signatures?: string[];
+}
+
+export function renderGeneric(spec: { title: string; subtitle: string; sections: GenericSection[]; footer: string }): Promise<Buffer> {
+  return render((doc) => {
+    header(doc, spec.title, spec.subtitle);
+    for (const s of spec.sections) {
+      if (doc.y > doc.page.height - 140) doc.addPage();
+      if (s.banner) {
+        const y = doc.y;
+        doc.rect(40, y, 515, 34).fill(s.banner.fill);
+        doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(11).text(s.banner.text, 50, y + 11, { width: 495 });
+        doc.y = y + 44;
+      }
+      if (s.heading) {
+        doc.moveDown(0.4);
+        doc.font('Helvetica-Bold').fontSize(10.5).fillColor('#0f172a').text(s.heading, 40);
+        doc.moveTo(40, doc.y + 2).lineTo(555, doc.y + 2).strokeColor('#e2e8f0').stroke();
+        doc.moveDown(0.5);
+      }
+      if (s.rows) kv(doc, s.rows);
+      if (s.table) {
+        const { columns, widths, rows } = s.table;
+        const draw = (cells: string[], bold: boolean) => {
+          const y = doc.y;
+          let x = 40;
+          let h = 0;
+          cells.forEach((c, i) => {
+            doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.5).fillColor(bold ? '#475569' : '#0f172a');
+            const w = widths[i] ?? 80;
+            h = Math.max(h, doc.heightOfString(c || '—', { width: w - 6 }));
+            doc.text(c || '—', x, y, { width: w - 6 });
+            x += w;
+          });
+          doc.y = y + h + 4;
+        };
+        draw(columns, true);
+        for (const r of rows) {
+          if (doc.y > doc.page.height - 100) doc.addPage();
+          draw(r, false);
+        }
+        doc.moveDown(0.4);
+      }
+      if (s.text) {
+        doc.font('Helvetica').fontSize(8.8).fillColor('#334155').text(s.text, 40, doc.y, { width: 515 });
+        doc.moveDown(0.6);
+      }
+      if (s.signatures) {
+        doc.moveDown(1.6);
+        const y = doc.y;
+        const w = 515 / s.signatures.length;
+        s.signatures.forEach((sig, i) => {
+          doc.moveTo(40 + i * w, y).lineTo(40 + i * w + w - 20, y).strokeColor('#94a3b8').stroke();
+          doc.font('Helvetica').fontSize(8).fillColor('#64748b').text(sig, 40 + i * w, y + 4, { width: w - 20 });
+        });
+        doc.y = y + 24;
+      }
+    }
+    footer(doc, spec.footer);
+  });
+}
+
+export const pdfMoney = money;

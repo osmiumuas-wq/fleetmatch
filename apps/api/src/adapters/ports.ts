@@ -70,13 +70,48 @@ export interface ProviderHealth {
   detail?: string;
 }
 
+// FASTag issuer bank (NETC): tag status, balance and wallet top-up. Toll debits arrive as issuer notifications.
+export interface FastagIssuer {
+  readonly name: string;
+  tagStatus(tagId: string): Promise<{ status: 'ACTIVE' | 'LOW_BALANCE' | 'BLACKLISTED' | 'HOTLISTED' | 'CLOSED'; reason?: string } | { status: 'UNAVAILABLE' }>;
+  recharge(tagId: string, amountMinor: number, reference: string): Promise<{ ok: true; issuerRef: string } | { ok: false; error: string }>;
+  raiseDispute(tagId: string, readerRef: string, reason: string): Promise<{ ok: true; disputeRef: string } | { ok: false; error: string }>;
+  health(): Promise<ProviderHealth>;
+}
+
+// Customs EDI (ICEGATE): shipping bill / bill of entry processing status.
+export interface CustomsGateway {
+  readonly name: string;
+  documentStatus(type: 'SHIPPING_BILL' | 'BILL_OF_ENTRY', number: string, filedAt: string): Promise<{ status: 'FILED' | 'ASSESSED' | 'DUTY_PAID' | 'CLEARED' | 'QUERY'; authorityRef?: string; at?: string } | { status: 'UNAVAILABLE' }>;
+  health(): Promise<ProviderHealth>;
+}
+
+// Container movement feed (Logistics Data Bank RFID reads / port community system).
+export interface ContainerTracking {
+  readonly name: string;
+  track(containerNo: string, plan: { direction: 'EXPORT' | 'IMPORT'; portCode: string; etd?: string | null; eta?: string | null; createdAt: string }): Promise<Array<{ event: string; at: string; location: string }> | null>;
+  health(): Promise<ProviderHealth>;
+}
+
+// Traffic enforcement (Parivahan e-challan) lookup by registration number.
+export interface Enforcement {
+  readonly name: string;
+  challans(regNo: string): Promise<Array<{ challanNo: string; offence: string; section: string; amountMinor: number; issuedAt: string; place: string; state: string; status: 'PENDING' | 'PAID' | 'VIRTUAL_COURT' }> | null>;
+  health(): Promise<ProviderHealth>;
+}
+
 export interface Adapters {
   payments: PaymentRail;
   maps: MapsRouting;
   gsp: ComplianceGsp;
   messaging: Messaging;
   storage: Storage;
+  fastag: FastagIssuer;
+  customs: CustomsGateway;
+  containers: ContainerTracking;
+  enforcement: Enforcement;
 }
 
-// Fault injection for business-continuity drills (dev/test only): ULIP_504, GSP_503, EWB_5002, PA_PAYOUT_FAIL, MAPS_DOWN.
+// Fault injection for business-continuity drills (dev/test only): ULIP_504, GSP_503, EWB_5002, PA_PAYOUT_FAIL, MAPS_DOWN,
+// FASTAG_DOWN, ICEGATE_DOWN, LDB_DOWN, PARIVAHAN_DOWN.
 export const faults = new Set<string>();

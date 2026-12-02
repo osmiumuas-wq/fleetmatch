@@ -36,5 +36,5 @@ RUN mkdir -p /data/files && chown -R node:node /data
 USER node
 WORKDIR /app/apps/api
 EXPOSE 4000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 CMD wget -qO- http://127.0.0.1:4000/health/ready >/dev/null || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 CMD wget -qO- "http://127.0.0.1:${PORT:-4000}/health/ready" >/dev/null || exit 1
 CMD ["node", "src/server.ts"]

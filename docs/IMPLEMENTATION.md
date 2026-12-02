@@ -53,14 +53,31 @@ A modular monolith (DEC-001). `apps/api` is a single Fastify 5 process on Node 2
 | Business continuity | Provider health, fault injection drills, documented degraded modes, scheduled task and queue status, feature flags |
 | Developer platform | Scoped API keys, signed webhooks with retries, OpenAPI at `/docs`, idempotency keys |
 
+## Paperwork, tolls and trade
+
+| Capability | In this build | Where |
+|---|---|---|
+| Paperwork rules engine | 48 documents across trip, GST, vehicle, driver, cargo, permits and EXIM. It decides per load what is mandatory, conditional or recommended, with the reason and the legal basis. The rules cover the e-way bill threshold and job-work rule, delivery challan for non-sale movements, consolidated EWB, e-invoice, GTA Annexure V, transporter TDS declaration, dangerous goods (TREM, SDS, placards, rule 9 driver endorsement, PESO), ODC (permit, escort, 20 km/day EWB validity), FSSAI transporter, drug licence, Delhi ECC, AIS-140, and EXIM sets for export and import. | `packages/shared/src/paperwork.ts` |
+| Live checklist per load | Overlays registry credentials, FASTag status, the e-way bill, insurance, EXIM documents and uploads. It flags papers that block the load. Shown on shipment and trip pages, in the Paperwork hub, and in the driver's "Show papers" checkpoint screen. | `modules/paperwork.ts`, `components/paperwork.tsx` |
+| Document generators (PDF) | Delivery challan, consolidated EWB data sheet, Annexure V, transporter TDS declaration, packing list, TREM card, ODC permit application, trip sheet, temperature log, VGM declaration and EIR. LR, POD and invoices were already generated. | `modules/paperwork.ts`, `modules/documents.ts` |
+| FASTag & tolls | Tag wallets per truck, low-balance alerts and auto top-up, blacklist sync, and plaza debits per trip. Anomaly flags cover wrong class, double charge, debit while GPS shows the truck elsewhere, missed return discount and off-trip debits. Disputes run as issuer chargebacks. Plaza reads fill GPS gaps. The planner estimates tolls by NH fee category plus the Delhi ECC. | `packages/shared/src/tolls.ts`, `modules/tolls.ts`, `pages/carrier/Tolls.tsx` |
+| EXIM & ports | Jobs with the customs broker (CHA) as a party, enforced by row-level security. Containers are validated by the ISO 6346 check digit. SOLAS VGM supports method 1 and 2 with a maximum-gross check. Milestones come from manual entry, LDB reads and ICEGATE. The document pipeline runs shipping bill to LEO, and bill of entry to duty to OOC. Also covered: DO, Form 13, EIR, certificate of origin, cut-off countdowns and alerts, and detention & demurrage clocks with slab tariffs. | `modules/exim.ts`, `pages/common/Exim*.tsx` |
+| E-challans | Synced from the enforcement feed. Each fine is matched to the trip and driver who had the truck at the time, and can be marked paid, contested, or recovered from the driver. | `modules/paperwork.ts` |
+| Renewals planner | Due and expired papers for every truck and driver within 60 days, with how to renew, plus missing core papers. | `modules/paperwork.ts`, `pages/carrier/ComplianceCenter.tsx` |
+| Regulatory register | Rule changes with status, effective date, impact and what FleetMatch does about each one. It is seeded with researched items: e-way bill Ship-To GSTIN, the on-hold August 2026 changes, Income-tax Act 2025 s.393, GNSS/MLFF tolling, FASTag, VGM, the EWB–FOIS RR format and AIS-140. Ops edits it. | `compliance.regulatory_updates` |
+
+Thresholds such as the ODC envelope, Delhi ECC amounts and toll plaza rates are indicative demo data held in one place (`PAPERWORK_RULES`, `TOLL_PLAZAS`). Confirm them against the current notifications before go-live.
+
 ## What is mocked or not built yet
 
-Payments, registries (VAHAN, SARATHI, ULIP), GSP/e-way bill, SMS/WhatsApp, routing and storage run through deterministic mock adapters behind ports (see the README). Swapping in a real provider means implementing one interface.
+Payments, registries (VAHAN, SARATHI, ULIP), GSP/e-way bill, SMS/WhatsApp, routing, storage, FASTag issuers, ICEGATE, LDB and Parivahan e-challan run through deterministic mock adapters behind ports (see the README). Swapping in a real provider means implementing one interface.
 
 Not built yet:
 - The native mobile app (DEC-009 targets Expo + SQLite). This build has a PWA with an IndexedDB outbox that follows the same signing and chain contract.
 - Voice assistance, and languages beyond English, Hindi and Tamil.
 - Phase 3 hardware evidence (E4 from IoT seals and weighbridge serial links).
+- Rail (FOIS rake booking and eT-RR) as a full mode. Rail legs are recorded only as EXIM milestones with the FNR/RR reference.
+- Air cargo (air waybill) and coastal shipping.
 - Multi-region deployment, plus the OpenTelemetry and pg-boss promotions from DEC-006 and DEC-014. The job queue is a minimal in-database equivalent.
 
 The PostgreSQL server path is exercised by `scripts/smoke-postgres.mjs` and its CI job. The full integration suite runs on PGlite (the same SQL).

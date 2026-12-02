@@ -8,6 +8,7 @@ import { useAction, useBase } from '../../lib/hooks';
 import { ago, dateTime, duration, kg, km, money, titleCase } from '../../lib/format';
 import { Badge, Button, Callout, Card, Empty, ErrorState, Field, Grade, Input, KeyVal, Loading, Modal, Page, Progress, Select, Severity, StatePill, Tabs, Textarea, cx } from '../../components/ui';
 import { MapView } from '../../components/map';
+import { PaperworkPanel } from '../../components/paperwork';
 
 type Any = Record<string, any>;
 
@@ -84,6 +85,7 @@ function Overview({ v }: { v: Any }) {
             <KeyVal cols={3} items={[['ETA', <span className={late ? 'text-amber-700' : ''}>{dateTime(t.eta_at)}</span>], ['Committed by', dateTime(v.shipment.deliverBy)], ['Last ping', t.last_ping_at ? ago(t.last_ping_at) : '—']]} />
           </div>
         </Card>
+        <PaperworkPanel shipmentId={t.shipment_id} tripId={t.id} compact />
       </div>
       <div className="space-y-4">
         <Card title="Load">

@@ -27,6 +27,7 @@ export async function flush(rounds = 12) {
 export interface Res<T = any> {
   status: number;
   body: T;
+  headers: Record<string, unknown>;
 }
 
 export function client(token?: string) {
@@ -38,7 +39,7 @@ export function client(token?: string) {
     } catch {
       /* non-JSON */
     }
-    return { status: r.statusCode, body: body as T };
+    return { status: r.statusCode, body: body as T, headers: r.headers as Record<string, unknown> };
   };
   return {
     get: <T = any>(url: string) => call<T>('GET', url),

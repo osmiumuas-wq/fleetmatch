@@ -43,6 +43,11 @@ const Support = lazy(() => import('./pages/common/Support'));
 const TicketDetail = lazy(() => import('./pages/common/TicketDetail'));
 const Settings = lazy(() => import('./pages/common/Settings'));
 const DriverApp = lazy(() => import('./pages/driver/DriverApp'));
+const PaperworkHub = lazy(() => import('./pages/common/PaperworkHub'));
+const EximJobs = lazy(() => import('./pages/common/EximJobs'));
+const EximDetail = lazy(() => import('./pages/common/EximDetail'));
+const Tolls = lazy(() => import('./pages/carrier/Tolls'));
+const ComplianceCenter = lazy(() => import('./pages/carrier/ComplianceCenter'));
 
 const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 10_000, retry: 1, refetchOnWindowFocus: false } } });
 
@@ -76,6 +81,9 @@ const shared = [
   { path: 'support', element: s(<Support />) },
   { path: 'support/:id', element: s(<TicketDetail />) },
   { path: 'settings', element: s(<Settings />) },
+  { path: 'paperwork', element: s(<PaperworkHub />) },
+  { path: 'exim', element: s(<EximJobs />) },
+  { path: 'exim/:id', element: s(<EximDetail />) },
 ];
 
 const router = createBrowserRouter([
@@ -93,7 +101,7 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <Home /> },
       { path: 'shipper', children: [{ index: true, element: s(<ShipperHome />) }, { path: 'new', element: s(<NewShipment />) }, { path: 'shipments', element: s(<Shipments />) }, { path: 'shipments/:id', element: s(<ShipmentDetail />) }, { path: 'contracts', element: s(<Contracts />) }, ...shared] },
-      { path: 'carrier', children: [{ index: true, element: s(<CarrierHome />) }, { path: 'loads', element: s(<LoadBoard />) }, { path: 'dispatch', element: s(<Dispatch />) }, { path: 'fleet', element: s(<Fleet />) }, { path: 'backhaul', element: s(<Backhaul />) }, { path: 'shipments/:id', element: s(<ShipmentDetail />) }, ...shared] },
+      { path: 'carrier', children: [{ index: true, element: s(<CarrierHome />) }, { path: 'loads', element: s(<LoadBoard />) }, { path: 'dispatch', element: s(<Dispatch />) }, { path: 'fleet', element: s(<Fleet />) }, { path: 'backhaul', element: s(<Backhaul />) }, { path: 'tolls', element: s(<Tolls />) }, { path: 'compliance', element: s(<ComplianceCenter />) }, { path: 'shipments/:id', element: s(<ShipmentDetail />) }, ...shared] },
       { path: 'partner', children: [{ index: true, element: s(<PartnerHome />) }, { path: 'orders', element: s(<PartnerOrders />) }, { path: 'listings', element: s(<Listings />) }, ...shared] },
       {
         path: 'ops',

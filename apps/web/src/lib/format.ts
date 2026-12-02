@@ -33,3 +33,6 @@ export const kg = (n: number | null | undefined) => (n === null || n === undefin
 export const pct = (n: number | null | undefined, digits = 0) => (n === null || n === undefined || Number.isNaN(n) ? '—' : `${n.toFixed(digits)}%`);
 export const titleCase = (s: string | null | undefined) => (s ?? '').toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 export const stateLabel = (s: string) => TRIP_STATE_LABEL[s as TripState] ?? titleCase(s);
+
+const MILESTONE: Record<string, string> = { LEO: 'Let export order (LEO)', OOC: 'Out of charge (OOC)', DO_ISSUED: 'Delivery order issued', BE_FILED: 'Bill of entry filed', GATE_IN_PORT: 'Gate-in at port', GATE_OUT_PORT: 'Gate-out from port', EMPTY_PICKUP: 'Empty picked up', EMPTY_RETURNED: 'Empty returned', RAIL_ARRIVED_ICD: 'Rail arrived at ICD' };
+export const milestoneLabel = (e: string) => MILESTONE[e] ?? titleCase(e);

@@ -52,6 +52,8 @@ const S = {
   order: { en: 'Order', hi: 'ऑर्डर', ta: 'ஆர்டர்' },
   cancel: { en: 'Cancel', hi: 'रद्द करें', ta: 'ரத்து' },
   save: { en: 'Save', hi: 'सेव करें', ta: 'சேமி' },
+  papers: { en: 'Show papers', hi: 'कागज़ात दिखाएँ', ta: 'ஆவணங்களைக் காட்டு' },
+  papersHint: { en: 'Show this screen at a police or RTO check', hi: 'पुलिस या RTO जाँच पर यह स्क्रीन दिखाएँ', ta: 'போலீஸ் அல்லது RTO சோதனையில் இந்தத் திரையைக் காட்டுங்கள்' },
 } as const;
 
 export type Key = keyof typeof S;

@@ -5,7 +5,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity, BadgeCheck, BarChart3, Bell, Boxes, Building2, ClipboardCheck, Code2, FileText, Gavel, Gauge, Landmark, LayoutDashboard, LifeBuoy, LogOut, Map as MapIcon, Menu, Package, Plus, Radar, Receipt,
-  Route, Search, Settings, ShieldAlert, Siren, Sparkles, Store, Truck, Users, Wallet, Warehouse, X, Cpu, ScrollText, Handshake,
+  Route, Search, Settings, ShieldAlert, Siren, Sparkles, Store, Truck, Users, Wallet, Warehouse, X, Cpu, ScrollText, Handshake, Anchor, FileCheck, Tag, ShieldCheck,
 } from 'lucide-react';
 import { useAuth, type Me } from '../lib/auth';
 import { api } from '../lib/api';
@@ -30,25 +30,25 @@ function navForAll(me: Me): Array<{ section: string; items: NavItem[] }> {
   switch (me.org.type) {
     case 'PLATFORM':
       return [
-        { section: 'Operations', items: [{ to: '/app/ops', label: 'Control tower', icon: i(Radar), perm: 'ops:tower' }, { to: '/app/ops/compliance', label: 'Compliance desk', icon: i(ClipboardCheck), perm: 'ops:compliance' }, { to: '/app/ops/risk', label: 'Risk & assurance', icon: i(ShieldAlert), perm: 'ops:risk' }, { to: '/app/ops/disputes', label: 'Disputes & claims', icon: i(Gavel) }] },
+        { section: 'Operations', items: [{ to: '/app/ops', label: 'Control tower', icon: i(Radar), perm: 'ops:tower' }, { to: '/app/ops/compliance', label: 'Compliance desk', icon: i(ClipboardCheck), perm: 'ops:compliance' }, { to: '/app/ops/risk', label: 'Risk & assurance', icon: i(ShieldAlert), perm: 'ops:risk' }, { to: '/app/ops/disputes', label: 'Disputes & claims', icon: i(Gavel) }, { to: '/app/ops/paperwork', label: 'Paperwork', icon: i(FileCheck) }, { to: '/app/ops/exim', label: 'EXIM desk', icon: i(Anchor) }] },
         { section: 'Finance', items: [{ to: '/app/ops/finance', label: 'Reconciliation', icon: i(Landmark), perm: 'ops:finance' }] },
         { section: 'Network', items: [{ to: '/app/ops/orgs', label: 'Organisations', icon: i(Building2) }, { to: '/app/ops/intelligence', label: 'Intelligence & twin', icon: i(Cpu) }, { to: '/app/ops/continuity', label: 'Business continuity', icon: i(Activity) }, { to: '/app/ops/audit', label: 'Audit log', icon: i(ScrollText), perm: 'ops:admin' }, { to: '/app/ops/support', label: 'Support desk', icon: i(LifeBuoy), perm: 'ops:support' }] },
       ];
     case 'CARRIER':
     case 'BROKER':
       return [
-        { section: 'Freight', items: [{ to: '/app/carrier', label: 'Overview', icon: i(LayoutDashboard) }, { to: '/app/carrier/loads', label: 'Load board', icon: i(Package), perm: 'tender:view' }, { to: '/app/carrier/dispatch', label: 'Dispatch', icon: i(Route), perm: 'trip:dispatch' }, { to: '/app/carrier/trips', label: 'Trips', icon: i(Truck) }, { to: '/app/carrier/backhaul', label: 'Backhaul', icon: i(Sparkles) }] },
-        { section: 'Fleet', items: [{ to: '/app/carrier/fleet', label: 'Fleet & drivers', icon: i(Boxes) }, { to: '/app/carrier/finance', label: 'Payouts & invoices', icon: i(Wallet), perm: 'finance:view' }, { to: '/app/carrier/disputes', label: 'Disputes', icon: i(Gavel) }, { to: '/app/carrier/analytics', label: 'Analytics', icon: i(BarChart3), perm: 'analytics:view' }] },
+        { section: 'Freight', items: [{ to: '/app/carrier', label: 'Overview', icon: i(LayoutDashboard) }, { to: '/app/carrier/loads', label: 'Load board', icon: i(Package), perm: 'tender:view' }, { to: '/app/carrier/dispatch', label: 'Dispatch', icon: i(Route), perm: 'trip:dispatch' }, { to: '/app/carrier/trips', label: 'Trips', icon: i(Truck) }, { to: '/app/carrier/backhaul', label: 'Backhaul', icon: i(Sparkles) }, { to: '/app/carrier/paperwork', label: 'Paperwork', icon: i(FileCheck) }] },
+        { section: 'Fleet', items: [{ to: '/app/carrier/fleet', label: 'Fleet & drivers', icon: i(Boxes) }, { to: '/app/carrier/tolls', label: 'FASTag & tolls', icon: i(Tag), perm: 'fleet:view' }, { to: '/app/carrier/compliance', label: 'Compliance & papers', icon: i(ShieldCheck), perm: 'fleet:view' }, { to: '/app/carrier/finance', label: 'Payouts & invoices', icon: i(Wallet), perm: 'finance:view' }, { to: '/app/carrier/disputes', label: 'Disputes', icon: i(Gavel) }, { to: '/app/carrier/analytics', label: 'Analytics', icon: i(BarChart3), perm: 'analytics:view' }] },
         { section: 'More', items: common('/app/carrier') },
       ];
     case 'PARTNER':
       return [
-        { section: 'Business', items: [{ to: '/app/partner', label: 'Overview', icon: i(LayoutDashboard) }, { to: '/app/partner/orders', label: 'Orders & bookings', icon: i(Receipt) }, { to: '/app/partner/listings', label: 'Listings', icon: i(Warehouse) }] },
+        { section: 'Business', items: [{ to: '/app/partner', label: 'Overview', icon: i(LayoutDashboard) }, { to: '/app/partner/orders', label: 'Orders & bookings', icon: i(Receipt) }, { to: '/app/partner/listings', label: 'Listings', icon: i(Warehouse) }, { to: '/app/partner/exim', label: 'Customs jobs', icon: i(Anchor) }] },
         { section: 'More', items: [{ to: '/app/partner/support', label: 'Support', icon: i(LifeBuoy) }, { to: '/app/partner/settings', label: 'Settings', icon: i(Settings) }] },
       ];
     default:
       return [
-        { section: 'Freight', items: [{ to: '/app/shipper', label: 'Overview', icon: i(LayoutDashboard) }, { to: '/app/shipper/new', label: 'Book a truck', icon: i(Plus), perm: 'shipment:create' }, { to: '/app/shipper/shipments', label: 'Shipments', icon: i(Package) }, { to: '/app/shipper/trips', label: 'Live trips', icon: i(MapIcon) }] },
+        { section: 'Freight', items: [{ to: '/app/shipper', label: 'Overview', icon: i(LayoutDashboard) }, { to: '/app/shipper/new', label: 'Book a truck', icon: i(Plus), perm: 'shipment:create' }, { to: '/app/shipper/shipments', label: 'Shipments', icon: i(Package) }, { to: '/app/shipper/trips', label: 'Live trips', icon: i(MapIcon) }, { to: '/app/shipper/exim', label: 'EXIM & ports', icon: i(Anchor) }, { to: '/app/shipper/paperwork', label: 'Paperwork', icon: i(FileCheck) }] },
         { section: 'Business', items: [{ to: '/app/shipper/finance', label: 'Invoices & payments', icon: i(Receipt), perm: 'finance:view' }, { to: '/app/shipper/disputes', label: 'Disputes & claims', icon: i(Gavel) }, { to: '/app/shipper/contracts', label: 'Contracts', icon: i(Handshake) }, { to: '/app/shipper/analytics', label: 'Analytics & carbon', icon: i(BarChart3), perm: 'analytics:view' }] },
         { section: 'More', items: common('/app/shipper') },
       ];
@@ -213,6 +213,9 @@ export function routeFor(link: string): string {
   if (link.startsWith('/fleet')) return `${base}/fleet`;
   if (link.startsWith('/finance')) return `${base}/finance`;
   if (link.startsWith('/partner/orders')) return `/app/partner/orders`;
+  if (link.startsWith('/exim/')) return `${base}/exim/${link.split('/')[2]}`;
+  if (link.startsWith('/tolls')) return `${base}/tolls`;
+  if (link.startsWith('/compliance')) return `${base}/compliance`;
   return base;
 }
 

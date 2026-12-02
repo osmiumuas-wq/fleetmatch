@@ -45,6 +45,12 @@ export async function buildApp(opts: BuildOptions = {}): Promise<FastifyInstance
   await migrate(db, (m) => app.log.info(m));
   initServices({ cfg, db, log: app.log, adapters: opts.adapters ?? createAdapters({ storageDir: cfg.storageDir, inMemoryStorage: cfg.isTest }), platformOrgId: '' });
   S.platformOrgId = await ensurePlatformBootstrap();
+  // Fail fast if the database cannot switch to the tenant role (row-level security depends on it).
+  try {
+    await db.tx({ orgId: S.platformOrgId, userId: null, orgType: 'PLATFORM', platform: true }, (sql) => sql.query('SELECT 1'));
+  } catch (e) {
+    throw new Error(`DATABASE_ROLE_SETUP: the database user cannot SET ROLE fm_app (${(e as Error).message}). Grant it with: GRANT fm_app TO <db user> WITH SET TRUE;`);
+  }
   setDispatchEnabled(true);
 
   // ---------------------------------------------------------------- security & transport plugins

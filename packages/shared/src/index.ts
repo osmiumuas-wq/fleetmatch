@@ -5,3 +5,5 @@ export * from './money.ts';
 export * from './geo.ts';
 export * from './vehicles.ts';
 export * from './domain.ts';
+export * from './paperwork.ts';
+export * from './tolls.ts';

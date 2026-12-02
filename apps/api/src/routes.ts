@@ -8,6 +8,7 @@ import { registerMarketRoutes } from './routes/market-routes.ts';
 import { registerFinanceRoutes } from './routes/finance-routes.ts';
 import { registerOpsRoutes } from './routes/ops-routes.ts';
 import { registerFleet } from './modules/fleet.ts';
+import { registerPaperworkRoutes } from './routes/paperwork-routes.ts';
 // Side-effect imports register event handlers and job queues.
 import './modules/risk.ts';
 import './modules/settlement.ts';
@@ -25,4 +26,5 @@ export async function routes(app: App) {
   registerMarketRoutes(app);
   registerFinanceRoutes(app);
   registerOpsRoutes(app);
+  registerPaperworkRoutes(app);
 }

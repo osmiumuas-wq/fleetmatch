@@ -8,9 +8,9 @@ import { bookOpenTender, carrierWithFleet, driverLogin, flush, platformAdmin, si
 beforeAll(startApp);
 afterAll(stopApp);
 
-const TENANT_SCHEMAS = ['core', 'fleet', 'trust', 'freight', 'exec', 'compliance', 'ledger', 'market', 'care', 'risk', 'intel', 'support'];
+const TENANT_SCHEMAS = ['core', 'fleet', 'trust', 'freight', 'exec', 'compliance', 'ledger', 'market', 'care', 'risk', 'intel', 'support', 'toll', 'exim'];
 // Reference data intentionally readable by every tenant (no personal or commercial data).
-const PUBLIC_TABLES = new Set(['core.feature_flags', 'compliance.tax_rule_snapshots', 'intel.rate_index', 'intel.forecasts', 'exec.road_reports']);
+const PUBLIC_TABLES = new Set(['core.feature_flags', 'compliance.tax_rule_snapshots', 'intel.rate_index', 'intel.forecasts', 'exec.road_reports', 'compliance.regulatory_updates']);
 
 describe('database security catalog audit', () => {
   it('every table readable by fm_app has row-level security enabled and forced (or is public reference data)', async () => {

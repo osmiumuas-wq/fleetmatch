@@ -10,6 +10,8 @@ if (S.cfg.seedDemo) {
   const { seedDemo } = await import('./sim/seed.ts');
   const r = await seedDemo();
   if (r.seeded) app.log.info(r, 'demo data seeded');
+  const { seedPaperwork } = await import('./sim/seed-paperwork.ts');
+  await seedPaperwork().catch((e) => app.log.error({ err: e }, 'paperwork seed failed'));
 }
 
 await app.listen({ port: S.cfg.port, host: S.cfg.host });

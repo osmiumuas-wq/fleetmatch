@@ -341,6 +341,7 @@ function TripTab({ L, lang, home, loading, chain, record, box, refreshBox }: { L
         {trip.etaAt && <div className="mt-2 text-sm">ETA <strong>{dateTime(trip.etaAt)}</strong></div>}
         <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-sky-600" style={{ width: `${Math.max(2, Number(trip.progressPct ?? 0))}%` }} /></div>
       </section>
+      <PapersButton L={L} />
       {quarantined.length > 0 && (
         <section className="space-y-2">
           {quarantined.map((q) => (
@@ -412,6 +413,44 @@ function SealModal({ open, onClose, onSave, L }: { open: boolean; onClose: () =>
         <Field label="Packages (optional)"><Input className="h-14 text-xl" inputMode="numeric" value={n} onChange={(e) => setN(e.target.value.replace(/\D/g, ''))} /></Field>
       </div>
     </Modal>
+  );
+}
+
+// ---------------------------------------------------------------- show papers (checkpoint wallet)
+function PapersButton({ L }: { L: (k: Key) => string }) {
+  const [open, setOpen] = useState(false);
+  const q = useQuery({ queryKey: ['driver-papers'], queryFn: () => api.get<Any>('/api/v1/driver/papers'), enabled: open });
+  const tone = (s: string) => (s === 'OK' ? 'good' : s === 'EXPIRED' || s === 'BLOCKED' ? 'bad' : s === 'EXPIRING' || s === 'MISSING' ? 'warn' : 'neutral') as 'good' | 'bad' | 'warn' | 'neutral';
+  const d = q.data;
+  return (
+    <>
+      <button onClick={() => setOpen(true)} className="flex w-full items-center justify-between rounded-2xl border border-line bg-white px-4 py-3 text-left">
+        <span className="flex items-center gap-2 text-base font-semibold"><BadgeCheck size={20} className="text-brand" aria-hidden />{L('papers')}</span>
+        <span className="text-xs text-ink-3">EWB · LR · RC · DL</span>
+      </button>
+      <Modal open={open} onClose={() => setOpen(false)} title={L('papers')}>
+        <p className="mb-3 text-sm text-ink-3">{L('papersHint')}</p>
+        {q.isLoading ? <Loading /> : !d?.trip ? <Empty title={L('noTrip')} /> : (
+          <div className="space-y-3">
+            <div className="rounded-2xl bg-navy p-4 text-white">
+              <div className="text-xs text-slate-300">{d.trip.vehicle} · {d.trip.lr}</div>
+              <div className="mt-1 text-xs text-slate-300">E-way bill</div>
+              <div className="font-mono text-2xl font-bold tracking-wider">{d.trip.ewb?.number ?? '—'}</div>
+              {d.trip.ewb?.validUntil && <div className="text-xs text-slate-300">valid until {dateTime(d.trip.ewb.validUntil)}</div>}
+              {d.trip.hazmat && <div className="mt-2 rounded-lg bg-orange-600 px-2 py-1 text-xs font-semibold">Dangerous goods · {d.trip.hazmat}</div>}
+            </div>
+            <ul className="divide-y divide-line rounded-2xl border border-line bg-white">
+              {(d.items as Any[]).map((i) => (
+                <li key={i.code} className="flex items-center justify-between gap-2 px-3 py-2.5 text-sm">
+                  <div className="min-w-0"><div className="font-medium">{i.label}</div>{i.detail && <div className="truncate text-xs text-ink-3">{i.detail}</div>}</div>
+                  <span className="flex shrink-0 items-center gap-1"><Badge tone={tone(i.status)}>{i.status === 'OK' ? '✓' : i.status.toLowerCase()}</Badge>{i.generator && d.shipmentId && <a className="text-xs text-brand" href={i.code === 'LR' || i.code === 'POD' ? `/api/v1/trips/${d.trip.id}/documents/${i.code.toLowerCase()}` : `/api/v1/shipments/${d.shipmentId}/paperwork/generate/${i.code}?tripId=${d.trip.id}`} target="_blank" rel="noreferrer">PDF</a>}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </Modal>
+    </>
   );
 }
 

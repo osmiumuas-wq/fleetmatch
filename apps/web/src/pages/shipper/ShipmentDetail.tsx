@@ -8,6 +8,7 @@ import { useAction, useBase } from '../../lib/hooks';
 import { dateTime, duration, kg, km, money, titleCase } from '../../lib/format';
 import { Badge, Button, Callout, Card, ErrorState, Field, KeyVal, Loading, Modal, Page, StatePill, Table, Textarea } from '../../components/ui';
 import { MapView } from '../../components/map';
+import { PaperworkPanel } from '../../components/paperwork';
 
 type Any = Record<string, any>;
 
@@ -49,6 +50,7 @@ export default function ShipmentDetail() {
           <Card title="Tender & trip history" padded={false}>
             <Table rows={[...(s.tenders ?? []).map((t: Any) => ({ ...t, kind: 'Tender' })), ...(s.trips ?? []).map((t: Any) => ({ ...t, kind: 'Trip', status: t.state }))]} columns={[{ key: 'k', header: 'Type', render: (r: Any) => r.kind }, { key: 'r', header: 'Ref', render: (r: Any) => (r.kind === 'Trip' ? <Link className="font-medium text-brand hover:underline" to={`${base}/trips/${r.id}`}>{r.ref}</Link> : r.ref) }, { key: 's', header: 'Status', render: (r: Any) => <StatePill state={r.status} /> }, { key: 'm', header: 'Detail', render: (r: Any) => (r.kind === 'Tender' ? `${titleCase(r.mode)} · ${titleCase(r.phase)}` : `Mode ${r.execution_mode} · proof ${r.pod_grade ?? '—'}`) }, { key: 'c', header: 'Created', render: (r: Any) => dateTime(r.created_at) }]} />
           </Card>
+          {s.status !== 'CANCELLED' && <PaperworkPanel shipmentId={s.id} tripId={trip?.id ?? null} />}
           {(s.related ?? []).length > 0 && (
             <Card title="Linked shipments">
               <ul className="space-y-1 text-sm">{s.related.map((r: Any) => <li key={r.id}><Link to={`${base}/shipments/${r.id}`} className="text-brand hover:underline">{r.ref}</Link> · {titleCase(r.kind)} · <StatePill state={r.status} /></li>)}</ul>

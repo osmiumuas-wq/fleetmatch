@@ -13,6 +13,10 @@ const FAULT_LABEL: Record<string, string> = {
   EWB_5002: 'E-way bill Part-B rejected (NIC 5002)',
   PA_PAYOUT_FAIL: 'Bank payouts failing',
   MAPS_DOWN: 'Maps provider down',
+  FASTAG_DOWN: 'FASTag issuer bank unavailable',
+  ICEGATE_DOWN: 'ICEGATE customs EDI unavailable',
+  LDB_DOWN: 'Container tracking (LDB) unavailable',
+  PARIVAHAN_DOWN: 'Parivahan e-challan lookup unavailable',
 };
 
 export default function Continuity() {

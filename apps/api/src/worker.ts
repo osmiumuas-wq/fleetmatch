@@ -10,6 +10,9 @@ import { credentialExpiryScan } from './modules/compliance.ts';
 import { recomputeTrustScores } from './modules/trust.ts';
 import { forecastDemand, recomputeRateIndex } from './modules/intel.ts';
 import { raiseException } from './modules/exec.ts';
+import { scanTollCrossings, settleTollDisputes, syncTagStatuses } from './modules/tolls.ts';
+import { eximWatch } from './modules/exim.ts';
+import { syncChallans } from './modules/paperwork.ts';
 
 async function podAging() {
   // E3 (paper LR) deliveries with no consignee response for 72 h get a documented audit override.
@@ -47,6 +50,11 @@ export function backgroundLoops(): Array<{ everyMs: number; fn: () => Promise<un
   schedule('intel.rates', 6 * 3_600_000, async () => void (await recomputeRateIndex()));
   schedule('intel.forecast', 12 * 3_600_000, async () => void (await forecastDemand()));
   schedule('housekeeping', 3_600_000, housekeeping);
+  schedule('tolls.crossings', 2 * 60_000, async () => void (await scanTollCrossings()));
+  schedule('tolls.tag-status', 3_600_000, async () => void (await syncTagStatuses()));
+  schedule('tolls.disputes', 6 * 3_600_000, async () => void (await settleTollDisputes()));
+  schedule('exim.watch', 15 * 60_000, async () => void (await eximWatch()));
+  schedule('challans.sync', 12 * 3_600_000, async () => void (await syncChallans()));
   const loops: Array<{ everyMs: number; fn: () => Promise<unknown> }> = [{ everyMs: 2000, fn: () => drainOutbox() }];
   if (S.cfg.simulator) loops.push({ everyMs: 15_000, fn: async () => (await import('./sim/simulator.ts')).tick() });
   return loops;
